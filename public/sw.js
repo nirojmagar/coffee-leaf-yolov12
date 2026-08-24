@@ -33,11 +33,28 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;       // never intercept HF
+
   e.respondWith(
     caches.match(e.request, { ignoreVary: true }).then((hit) => hit || fetch(e.request).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(e.request, copy));
+      // Only GET responses are cacheable, and only successful non-opaque ones
+      // are worth caching. cache.put() REJECTS on a POST request or a 206/opaque
+      // response, and nothing awaited this promise — an unhandled rejection.
+      if (e.request.method === 'GET' && res.status === 200 && res.type !== 'opaque') {
+        const copy = res.clone();
+        caches.open(CACHE)
+          .then((c) => c.put(e.request, copy))
+          .catch(() => {});                              // quota, etc. — never fatal
+      }
       return res;
-    }).catch(() => caches.match('./index.html', { ignoreVary: true })))
+    }).catch(() => (
+      // The index.html substitution is for NAVIGATIONS only. Firing it for any
+      // failed same-origin request meant a missed JS or .wasm asset offline was
+      // answered with HTML — wrong content type, and a module-script or
+      // WebAssembly.instantiateStreaming failure instead of a clean network
+      // error that the app can report.
+      e.request.mode === 'navigate'
+        ? caches.match('./index.html', { ignoreVary: true })
+        : Response.error()
+    )))
   );
 });
