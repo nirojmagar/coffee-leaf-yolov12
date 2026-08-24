@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { imageDataToTensor } from '../src/preprocess.js';
+import { imageDataToTensor, checkSourceDimensions, MAX_SOURCE_DIM } from '../src/preprocess.js';
 
 /** Minimal ImageData stand-in: RGBA, row-major. */
 function fakeImageData(size, fill) {
@@ -41,5 +41,33 @@ describe('imageDataToTensor', () => {
   it('encodes the letterbox pad value correctly', () => {
     const t = imageDataToTensor(fakeImageData(2, [114, 114, 114]), 2);
     expect(t[0]).toBeCloseTo(114 / 255, 5);
+  });
+});
+
+describe('checkSourceDimensions', () => {
+  it('accepts a 48-megapixel phone photo — it is downscaled, not refused', () => {
+    // DESIGN_SPEC §5.2 and §9 both say downscale; §12 requires the app be
+    // usable on a phone browser. The old 4096px throw refused exactly the
+    // photos a phone produces (and ran after createImageBitmap had already
+    // decoded the image, so it prevented no work either).
+    expect(() => checkSourceDimensions(8000, 6000)).not.toThrow();
+  });
+
+  it('accepts ordinary and tiny images', () => {
+    expect(() => checkSourceDimensions(512, 512)).not.toThrow();
+    expect(() => checkSourceDimensions(1, 1)).not.toThrow();
+  });
+
+  it('rejects a genuinely absurd dimension', () => {
+    expect(() => checkSourceDimensions(MAX_SOURCE_DIM + 1, 100)).toThrow(/limit/i);
+    expect(() => checkSourceDimensions(100, MAX_SOURCE_DIM + 1)).toThrow(/limit/i);
+  });
+
+  it('rejects zero, negative and non-finite dimensions', () => {
+    expect(() => checkSourceDimensions(0, 100)).toThrow(/size is unknown or zero/i);
+    expect(() => checkSourceDimensions(100, 0)).toThrow(/size is unknown or zero/i);
+    expect(() => checkSourceDimensions(-5, 100)).toThrow(/size is unknown or zero/i);
+    expect(() => checkSourceDimensions(NaN, 100)).toThrow(/size is unknown or zero/i);
+    expect(() => checkSourceDimensions(100, undefined)).toThrow(/size is unknown or zero/i);
   });
 });
