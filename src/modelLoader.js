@@ -99,9 +99,32 @@ export async function loadModel(key, { onProgress = () => {} } = {}) {
   if (!spec) throw new Error(`Unknown model "${key}".`);
 
   const backend = detectBackend();
-  const buffer = await fetchWithProgress(spec.url, spec.bytes, onProgress);
+
+  const cacheName = 'coffee-leaf-models-v1';
+  let buffer;
+  if (typeof caches !== 'undefined') {
+    const cache = await caches.open(cacheName);
+    const hit = await cache.match(spec.url);
+    if (hit) {
+      onProgress(1);
+      buffer = await hit.arrayBuffer();
+    }
+  }
+  if (!buffer) {
+    buffer = await fetchWithProgress(spec.url, spec.bytes, onProgress);
+    if (typeof caches !== 'undefined') {
+      try {
+        const cache = await caches.open(cacheName);
+        await cache.put(spec.url, new Response(buffer.slice(0)));
+      } catch {
+        // Quota exceeded — proceed uncached; reload will re-download.
+      }
+    }
+  }
 
   // Check before spending time building a session on a model we'd reject.
+  // Runs for both cache hits and fresh downloads — a cached model must not
+  // bypass the class-order check.
   assertClassOrder(buffer);
 
   const session = await ort.InferenceSession.create(buffer, {
