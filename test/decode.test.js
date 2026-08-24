@@ -106,6 +106,44 @@ describe('decodeOutput', () => {
     expect((dets[0].y1 + dets[0].y2) / 2).toBeCloseTo(320, 3);
   });
 
+  it('runs NMS before clamping, so edge boxes are not falsely suppressed', () => {
+    // Two same-class boxes hanging off the LEFT edge of the frame. Their true
+    // IoU in 640-space is well under the 0.45 threshold, but clamping to the
+    // image first throws away the region where they differ and leaves two
+    // identical 10x20 boxes — IoU 1.0 — so the wider one would swallow the
+    // narrower. Ultralytics runs NMS in model space and clips afterwards;
+    // this asserts the same order, and that both boxes survive.
+    const place = (data, i, { cx, cy, w, h, classId, score }) => {
+      data[0 * NUM_ANCHORS + i] = cx;
+      data[1 * NUM_ANCHORS + i] = cy;
+      data[2 * NUM_ANCHORS + i] = w;
+      data[3 * NUM_ANCHORS + i] = h;
+      data[(4 + classId) * NUM_ANCHORS + i] = score;
+    };
+    const data = new Float32Array(9 * NUM_ANCHORS);
+    // A: x -500..10, B: x -20..10, both y 0..20, both class 1 (miner)
+    place(data, 0, { cx: -245, cy: 10, w: 510, h: 20, classId: 1, score: 0.9 });
+    place(data, 1, { cx: -5, cy: 10, w: 30, h: 20, classId: 1, score: 0.8 });
+
+    // The premise: below threshold before clamping, above it after.
+    const a640 = { x1: -500, y1: 0, x2: 10, y2: 20 };
+    const b640 = { x1: -20, y1: 0, x2: 10, y2: 20 };
+    const aClamped = { x1: 0, y1: 0, x2: 10, y2: 20 };
+    const bClamped = { x1: 0, y1: 0, x2: 10, y2: 20 };
+    expect(iou(a640, b640)).toBeLessThan(0.45);
+    expect(iou(aClamped, bClamped)).toBeGreaterThan(0.45);
+
+    const dets = decodeOutput(data, [1, 9, NUM_ANCHORS], params);
+    expect(dets).toHaveLength(2);                       // 1 if NMS ran on clamped boxes
+    expect(dets[0].score).toBeCloseTo(0.9, 5);
+    expect(dets[1].score).toBeCloseTo(0.8, 5);
+    // Survivors are still mapped and clamped into the image.
+    dets.forEach((d) => {
+      expect(d.x1).toBeGreaterThanOrEqual(0);
+      expect(d.x2).toBeLessThanOrEqual(640);
+    });
+  });
+
   it('assigns every class name from the fixed order', () => {
     CLASS_NAMES.forEach((name, classId) => {
       const data = makeOutput({ cx: 320, cy: 320, w: 10, h: 10, classId, score: 0.9 });

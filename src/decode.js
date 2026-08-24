@@ -61,18 +61,25 @@ export function decodeOutput(data, dims, params, opts = {}) {
     const w = data[2 * numAnchors + i];
     const h = data[3 * numAnchors + i];
 
-    const mapped = toOriginalCoords(
-      { x1: cx - w / 2, y1: cy - h / 2, x2: cx + w / 2, y2: cy + h / 2 },
-      params,
-    );
-
     raw.push({
-      ...mapped,
+      x1: cx - w / 2,
+      y1: cy - h / 2,
+      x2: cx + w / 2,
+      y2: cy + h / 2,
       score: bestScore,
       classId: bestClass,
       className: CLASS_NAMES[bestClass] ?? `class_${bestClass}`,
     });
   }
 
-  return nms(raw, iouThreshold);
+  // NMS FIRST, in 640-space; map and clamp only the survivors. Ultralytics
+  // runs NMS on model-space boxes and clips afterwards, and the order matters:
+  // the uniform letterbox scale preserves IoU, but the clamp does not. Two
+  // lesions at the frame edge share the region that clipping removes, so
+  // clipping first inflates their IoU and suppresses a box the Python
+  // reference keeps.
+  return nms(raw, iouThreshold).map((det) => ({
+    ...det,
+    ...toOriginalCoords(det, params),
+  }));
 }
