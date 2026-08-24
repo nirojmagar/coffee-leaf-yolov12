@@ -6,6 +6,8 @@ import { MODELS, CLASS_NAMES } from './constants.js';
 // same-origin path: a bare package specifier does not resolve against a
 // module URL and 404s every .wasm file.
 if (typeof window !== 'undefined') {
+  // NOTE: works in the built output; Vite's dev server cannot serve ORT's
+  // dynamically-imported .mjs from public/ — use `npm run dev:preview`.
   ort.env.wasm.wasmPaths = `${import.meta.env.BASE_URL}ort/`;
 }
 
