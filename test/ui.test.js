@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatMetrics, backendLabel } from '../src/ui.js';
+import { formatMetrics, backendLabel, classOrderNotice } from '../src/ui.js';
 
 describe('formatMetrics', () => {
   it('formats a WebGPU result', () => {
@@ -33,5 +33,38 @@ describe('backendLabel', () => {
   it('says WASM is slower, so the two timings are not read as comparable', () => {
     expect(backendLabel('wasm')).toMatch(/WebAssembly/);
     expect(backendLabel('wasm')).toMatch(/slower/);
+  });
+});
+
+describe('classOrderNotice', () => {
+  it('is silent when every loaded model verified its class order', () => {
+    expect(classOrderNotice({
+      s: { name: 'YOLOv12-s', classOrderVerified: true },
+      l: { name: 'YOLOv12-l', classOrderVerified: true },
+    })).toBeNull();
+  });
+
+  it('is silent before anything has loaded', () => {
+    expect(classOrderNotice({})).toBeNull();
+    expect(classOrderNotice(undefined)).toBeNull();
+  });
+
+  it('names the unverified model so the fail-open is visible', () => {
+    const note = classOrderNotice({
+      s: { name: 'YOLOv12-s', classOrderVerified: true },
+      l: { name: 'YOLOv12-l', classOrderVerified: false },
+    });
+    expect(note).toMatch(/could not be verified/i);
+    expect(note).toContain('YOLOv12-l');
+    expect(note).not.toContain('YOLOv12-s');
+  });
+
+  it('lists every unverified model', () => {
+    const note = classOrderNotice({
+      s: { name: 'YOLOv12-s', classOrderVerified: false },
+      l: { name: 'YOLOv12-l', classOrderVerified: false },
+    });
+    expect(note).toContain('YOLOv12-s');
+    expect(note).toContain('YOLOv12-l');
   });
 });

@@ -85,6 +85,13 @@ const NAMES_PAIR_RE = /(\d+):\s*'([^']*)'/g;
  * Fail loudly if the embedded class order is not what the app assumes.
  * A permuted order produces confidently mislabelled results with no error.
  * Takes the raw downloaded model bytes (see comment above for why).
+ *
+ * Returns TRUE when the order was found and verified, FALSE when the metadata
+ * is missing or unreadable. Failing open is deliberate — some exports omit the
+ * dict, and refusing to run would be worse — but a console warning alone lets
+ * a re-export that relocates the metadata silently disarm the only guard
+ * against mislabelling every detection. The caller surfaces the false case on
+ * the page. A found-but-wrong order still throws.
  */
 export function assertClassOrder(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -94,7 +101,7 @@ export function assertClassOrder(buffer) {
   const dictMatch = tail.match(NAMES_DICT_RE);
   if (!dictMatch) {
     console.warn("Could not verify the model's class order: no names metadata found. Proceeding anyway.");
-    return;
+    return false;
   }
 
   let order;
@@ -105,7 +112,7 @@ export function assertClassOrder(buffer) {
     order = pairs.sort((a, b) => a[0] - b[0]).map(([, name]) => name);
   } catch (err) {
     console.warn(`Could not parse the model's class-order metadata (${err.message}). Proceeding anyway.`);
-    return;
+    return false;
   }
 
   if (order.length !== CLASS_NAMES.length) {
@@ -119,6 +126,7 @@ export function assertClassOrder(buffer) {
       `Model class order [${order.join(', ')}] does not match the expected class order [${CLASS_NAMES.join(', ')}]. Refusing to run — results would be mislabelled.`
     );
   }
+  return true;
 }
 
 export async function loadModel(key, { onProgress = () => {} } = {}) {
@@ -150,7 +158,7 @@ export async function loadModel(key, { onProgress = () => {} } = {}) {
   // Check before spending time building a session on a model we'd reject.
   // Runs for both cache hits and fresh downloads — a cached model must not
   // bypass the class-order check.
-  assertClassOrder(buffer);
+  const classOrderVerified = assertClassOrder(buffer);
 
   // The badge must reflect what the session actually got, not a pre-flight
   // guess: once fallback works, a guess-sourced badge would misreport a WASM
@@ -176,5 +184,5 @@ export async function loadModel(key, { onProgress = () => {} } = {}) {
     backend = 'wasm';
   }
 
-  return { session, backend, key, name: spec.name };
+  return { session, backend, key, name: spec.name, classOrderVerified };
 }

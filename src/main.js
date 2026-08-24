@@ -1,6 +1,8 @@
 import { MODELS } from './constants.js';
 import { loadModel } from './modelLoader.js';
-import { buildShell, runComparison, renderResults, backendLabel } from './ui.js';
+import {
+  buildShell, runComparison, renderResults, backendLabel, classOrderNotice,
+} from './ui.js';
 
 const { els } = buildShell();
 const handles = {};
@@ -17,6 +19,18 @@ let lLoadDone = false;
 // numbers look comparable. It is filled in from the session that actually got
 // created (DESIGN_SPEC §7.5).
 els.backend.textContent = 'checking…';
+
+/**
+ * The class-order check fails open when a model's names metadata is missing or
+ * unreadable (modelLoader.assertClassOrder). That is deliberate, but it must
+ * not be invisible: without this notice a re-export could silently mislabel
+ * every detection with nothing on the page to show for it.
+ */
+function refreshClassOrderNotice() {
+  const note = classOrderNotice(handles);
+  els.classNote.textContent = note ?? '';
+  els.classNote.hidden = !note;
+}
 
 function say(msg, isError = false) {
   els.status.textContent = msg;
@@ -50,6 +64,7 @@ async function boot() {
       onProgress: (f) => say(`Loading YOLOv12-s… ${Math.round(f * 100)}%`),
     });
     els.backend.textContent = backendLabel(handles.s.backend);
+    refreshClassOrderNotice();
     say('Ready — choose an image.');
     els.pick.disabled = false;
   } catch (err) {
@@ -60,6 +75,7 @@ async function boot() {
   lLoadSettled = loadModel('l', { onProgress: (f) => say(lProgressMessage(f)) })
     .then((handle) => {
       handles.l = handle;
+      refreshClassOrderNotice();
       if (!busy) say('Ready — both models loaded.');
     })
     .catch((err) => {

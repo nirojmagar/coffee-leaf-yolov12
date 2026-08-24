@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Coffee Leaf Disease Detection</title>
   <style>
-    :root { --ink:#101A13; --paper:#F6F8F4; --line:#DDE5D9; --rust:#A84A18; --surface:#fff; }
+    :root { --ink:#101A13; --paper:#F6F8F4; --line:#DDE5D9; --rust:#A84A18; --surface:#fff; --warn:#9C2C21; }
     @media (prefers-color-scheme: dark) {
-      :root { --ink:#E9F1EA; --paper:#0C120E; --line:#26332B; --rust:#E58B52; --surface:#141C17; }
+      :root { --ink:#E9F1EA; --paper:#0C120E; --line:#26332B; --rust:#E58B52; --surface:#141C17; --warn:#E4796B; }
     }
     * { box-sizing: border-box; }
     body { margin:0; background:var(--paper); color:var(--ink);
@@ -16,6 +16,7 @@
     .head h1 { margin:0 0 6px; font-size:28px; }
     .sub { margin:0; color:var(--ink); opacity:.75; }
     .backend { font-size:13px; opacity:.7; }
+    .warn { font-size:13px; color:var(--warn); font-weight:600; margin:6px 0 0; }
     .drop { border:2px dashed var(--line); border-radius:10px; padding:32px;
             text-align:center; margin:20px 0; background:var(--surface); }
     .drop.over { border-color:var(--rust); }

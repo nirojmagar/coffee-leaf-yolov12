@@ -59,6 +59,10 @@ describe('assertClassOrder', () => {
     expect(() => assertClassOrder(namesBuffer(good))).not.toThrow();
   });
 
+  it('reports TRUE when the order was actually verified', () => {
+    expect(assertClassOrder(namesBuffer(good))).toBe(true);
+  });
+
   it('throws on a permuted genuine-format string', () => {
     const bad = "{0: 'miner', 1: 'rust', 2: 'phoma', 3: 'cercospora', 4: 'healthy'}";
     expect(() => assertClassOrder(namesBuffer(bad))).toThrow(/class order/i);
@@ -73,6 +77,15 @@ describe('assertClassOrder', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(() => assertClassOrder(namesBuffer('just some onnx bytes, no metadata here'))).not.toThrow();
     expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('reports FALSE — not silence — when it could not verify', () => {
+    // Failing open is deliberate; failing open INVISIBLY is the bug. The flag
+    // is what lets the page say the labels are unverified.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(assertClassOrder(namesBuffer('no metadata here'))).toBe(false);
+    expect(assertClassOrder(namesBuffer("{0: 'rust'"))).toBe(false);   // unparseable
     warn.mockRestore();
   });
 });

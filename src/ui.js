@@ -5,6 +5,23 @@ import { runTimed } from './infer.js';
 import { drawDetections } from './renderer.js';
 
 /**
+ * Persistent notice text when a loaded model's class order could not be
+ * verified, or null when every loaded model checked out. The check fails open
+ * on purpose (some exports omit the metadata), so this is what stops a silent
+ * fail-open: an export that relocates the names dict disarms the only guard
+ * against mislabelling every detection, and the page must say so.
+ */
+export function classOrderNotice(handles) {
+  const unverified = Object.values(handles ?? {})
+    .filter((h) => h && h.classOrderVerified === false)
+    .map((h) => h.name);
+  if (unverified.length === 0) return null;
+  return `Class labels could not be verified against the model file `
+    + `(${unverified.join(', ')}). Detections are labelled from the app's `
+    + `built-in class order, which may not match this export.`;
+}
+
+/**
  * Badge text for the backend the session actually got. WASM and WebGPU numbers
  * are not comparable and must not appear to be (DESIGN_SPEC §7.5).
  */
@@ -32,6 +49,7 @@ export function buildShell() {
       <p class="sub">YOLOv12-s vs YOLOv12-l, running entirely in your browser.
          No image leaves your device.</p>
       <p class="backend">Backend: <span id="backend">detecting…</span></p>
+      <p class="warn" id="classnote" hidden></p>
     </header>
     <section class="drop" id="drop">
       <input type="file" id="file" accept="image/*" hidden>
@@ -51,6 +69,7 @@ export function buildShell() {
     root,
     els: {
       backend: root.querySelector('#backend'),
+      classNote: root.querySelector('#classnote'),
       file: root.querySelector('#file'),
       pick: root.querySelector('#pick'),
       drop: root.querySelector('#drop'),
