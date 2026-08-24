@@ -25,14 +25,19 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
+// ignoreVary: this app never varies a response by request headers — every
+// cached asset is byte-identical for every caller. Vite preview emits
+// `Vary: Origin` from its own CORS scaffolding, which otherwise makes the
+// module-script request miss its own cache entry and fall through to the
+// index.html substitution, breaking offline reload.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;       // never intercept HF
   e.respondWith(
-    caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
+    caches.match(e.request, { ignoreVary: true }).then((hit) => hit || fetch(e.request).then((res) => {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(e.request, copy));
       return res;
-    }).catch(() => caches.match('./index.html')))
+    }).catch(() => caches.match('./index.html', { ignoreVary: true })))
   );
 });
