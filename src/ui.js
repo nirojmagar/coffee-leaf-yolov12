@@ -105,6 +105,18 @@ export async function runComparison(bitmap, handles, { onStage = () => {} } = {}
   return results;
 }
 
+/**
+ * What the YOLOv12-l panel should say when it has no result to show: a heading
+ * over an empty canvas explains nothing. Returns null when l did produce a
+ * result and the panel is filled normally.
+ */
+export function comparisonPlaceholder(results, comparisonNote = null) {
+  if (results && results.l) return null;
+  return comparisonNote
+    ? `Comparison unavailable — ${comparisonNote}`
+    : 'YOLOv12-l is still loading — it will run on this image once it is ready.';
+}
+
 export function renderResults(els, bitmap, results, comparisonNote = null) {
   const keys = ['s', 'l'].filter((k) => results[k]);
   if (keys.length === 0) return;          // nothing ran; leave the panels hidden
@@ -122,8 +134,9 @@ export function renderResults(els, bitmap, results, comparisonNote = null) {
       `<tr><td>${r.spec.name}</td><td>${m.time}</td><td>${m.fps}</td>
        <td>${m.count}</td><td>${m.params}</td><td>${m.size}</td></tr>`);
   }
-  if (!results.l && comparisonNote) {
-    els.list.l.innerHTML = `<li class="none">Comparison unavailable — ${comparisonNote}</li>`;
+  const placeholder = comparisonPlaceholder(results, comparisonNote);
+  if (placeholder) {
+    els.list.l.innerHTML = `<li class="none">${placeholder}</li>`;
   }
   els.results.hidden = false;
   els.metrics.hidden = false;

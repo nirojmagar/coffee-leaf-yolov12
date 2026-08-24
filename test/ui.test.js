@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { formatMetrics, backendLabel, classOrderNotice } from '../src/ui.js';
+import {
+  formatMetrics, backendLabel, classOrderNotice, comparisonPlaceholder,
+} from '../src/ui.js';
 
 describe('formatMetrics', () => {
   it('formats a WebGPU result', () => {
@@ -66,5 +68,23 @@ describe('classOrderNotice', () => {
     });
     expect(note).toContain('YOLOv12-s');
     expect(note).toContain('YOLOv12-l');
+  });
+});
+
+describe('comparisonPlaceholder', () => {
+  it('says nothing when YOLOv12-l produced a result', () => {
+    expect(comparisonPlaceholder({ s: {}, l: {} })).toBeNull();
+    expect(comparisonPlaceholder({ s: {}, l: {} }, 'some error')).toBeNull();
+  });
+
+  it('explains the empty panel while l is still loading', () => {
+    // Previously the note appeared only when lModelError was set, so during
+    // the 106 MB download the right panel was a heading over a blank canvas.
+    expect(comparisonPlaceholder({ s: {} })).toMatch(/still loading/i);
+  });
+
+  it('prefers the failure reason over the loading note', () => {
+    expect(comparisonPlaceholder({ s: {} }, 'Could not download the model.'))
+      .toMatch(/Comparison unavailable — Could not download the model\./);
   });
 });
