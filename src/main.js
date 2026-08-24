@@ -97,8 +97,26 @@ els.drop.addEventListener('drop', (e) => {
 
 boot();
 
+// Cache name must match SHELL_PREFIX + version in public/sw.js.
+const SHELL_CACHE = 'coffee-leaf-shell-v1';
+
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+  window.addEventListener('load', async () => {
+    try {
+      await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+      // A page's own service worker cannot intercept the navigation that
+      // registered it, so the hashed entry bundle is absent from the cache
+      // after a first visit — going offline then yields a blank page. The
+      // page knows its own asset URLs, so precache them here.
+      const assets = [
+        location.href,
+        ...[...document.querySelectorAll('script[src]')].map((e) => e.src),
+        ...[...document.querySelectorAll('link[rel="stylesheet"][href]')].map((e) => e.href),
+      ].filter((u) => new URL(u, location.href).origin === location.origin);
+      const cache = await caches.open(SHELL_CACHE);
+      await cache.addAll([...new Set(assets)]);
+    } catch (err) {
+      console.warn('Offline support unavailable:', err);   // never block the app
+    }
   });
 }
