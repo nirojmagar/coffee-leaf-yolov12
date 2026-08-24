@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Design review for the browser-based YOLOv12 coffee leaf disease detection demo: decisions, measured evidence, architecture, and environment setup.">
+<meta name="author" content="Niroj Magar">
+<title>Coffee Leaf Demo Blueprint</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+:root{
+  --paper:#F6F8F4; --surface:#FFFFFF; --surface-2:#EFF3EC; --surface-3:#E7EDE3;
+  --ink:#101A13; --ink-2:#3D4A42; --ink-3:#6D7C72;
+  --line:#DDE5D9; --line-2:#C6D2C0;
+
+  --rust:#A84A18; --rust-ink:#FFFFFF; --rust-soft:#F9EAE0; --rust-line:#E8CDB9;
+
+  --ok:#1B6B48; --ok-bg:#E2F1E9; --ok-line:#BEDFCE;
+  --bad:#9C2C21; --bad-bg:#FAE8E5; --bad-line:#EFCAC4;
+  --warn:#845E08; --warn-bg:#FAF0D9; --warn-line:#E9D7A6;
+  --info:#2C5471; --info-bg:#E8F0F5; --info-line:#C4D8E5;
+
+  --shadow:0 1px 2px rgba(16,26,19,.05), 0 10px 26px -16px rgba(16,26,19,.22);
+  --r:9px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0C120E; --surface:#141C17; --surface-2:#1A231D; --surface-3:#212B24;
+    --ink:#E9F1EA; --ink-2:#AEBCB2; --ink-3:#7C8B81;
+    --line:#26332B; --line-2:#374539;
+
+    --rust:#E58B52; --rust-ink:#1A0E06; --rust-soft:#2E1A0E; --rust-line:#4A2C17;
+
+    --ok:#5FC896; --ok-bg:#0F2E20; --ok-line:#1F4A35;
+    --bad:#EF8579; --bad-bg:#33150F; --bad-line:#4E241C;
+    --warn:#E0B65C; --warn-bg:#302408; --warn-line:#4A3813;
+    --info:#8FB6D4; --info-bg:#132430; --info-line:#223D50;
+
+    --shadow:0 1px 2px rgba(0,0,0,.45), 0 12px 30px -18px rgba(0,0,0,.8);
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0C120E; --surface:#141C17; --surface-2:#1A231D; --surface-3:#212B24;
+  --ink:#E9F1EA; --ink-2:#AEBCB2; --ink-3:#7C8B81;
+  --line:#26332B; --line-2:#374539;
+
+  --rust:#E58B52; --rust-ink:#1A0E06; --rust-soft:#2E1A0E; --rust-line:#4A2C17;
+
+  --ok:#5FC896; --ok-bg:#0F2E20; --ok-line:#1F4A35;
+  --bad:#EF8579; --bad-bg:#33150F; --bad-line:#4E241C;
+  --warn:#E0B65C; --warn-bg:#302408; --warn-line:#4A3813;
+  --info:#8FB6D4; --info-bg:#132430; --info-line:#223D50;
+
+  --shadow:0 1px 2px rgba(0,0,0,.45), 0 12px 30px -18px rgba(0,0,0,.8);
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font:400 16px/1.6 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{margin:0; text-wrap:balance; font-family:Spectral, Georgia, "Times New Roman", serif; font-weight:600; letter-spacing:-.01em}
+p{margin:0}
+a{color:var(--rust)}
+.mono{font-family:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--rust); outline-offset:3px; border-radius:3px}
+
+/* ---------- shell ---------- */
+.wrap{max-width:1180px; margin:0 auto; padding:0 24px}
+.layout{display:grid; grid-template-columns:210px minmax(0,1fr); gap:52px; align-items:start}
+
+/* ---------- masthead ---------- */
+.mast{border-bottom:1px solid var(--line); background:var(--surface)}
+.mast-in{max-width:1180px; margin:0 auto; padding:44px 24px 34px}
+.eyebrow{
+  font:600 11px/1 "IBM Plex Mono", monospace; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--rust); margin-bottom:16px;
+}
+.mast h1{font-size:clamp(30px,4.4vw,44px); line-height:1.1; max-width:20ch}
+.mast .sub{margin-top:14px; color:var(--ink-2); font-size:17px; max-width:64ch}
+.mast-meta{
+  display:flex; flex-wrap:wrap; gap:10px 28px; margin-top:26px;
+  padding-top:20px; border-top:1px solid var(--line);
+  font-size:13px; color:var(--ink-3);
+}
+.mast-meta b{color:var(--ink-2); font-weight:500}
+
+/* ---------- nav rail ---------- */
+.rail{position:sticky; top:24px; padding:34px 0}
+.rail-h{
+  font:600 10px/1 "IBM Plex Mono", monospace; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--ink-3); margin-bottom:14px;
+}
+.rail ol{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:1px}
+.rail a{
+  display:flex; gap:10px; align-items:baseline; text-decoration:none; color:var(--ink-2);
+  font-size:13.5px; padding:6px 10px; border-radius:6px; border-left:2px solid transparent;
+}
+.rail a:hover{background:var(--surface-2); color:var(--ink)}
+.rail a .n{font:500 10px/1 "IBM Plex Mono", monospace; color:var(--ink-3); min-width:14px}
+
+/* ---------- content ---------- */
+main{padding:34px 0 90px; min-width:0}
+section{padding-top:22px; margin-bottom:52px; scroll-margin-top:20px}
+section > h2{
+  font-size:27px; padding-bottom:12px; border-bottom:2px solid var(--ink);
+  display:flex; align-items:baseline; gap:12px;
+}
+section > h2 .num{
+  font:500 12px/1 "IBM Plex Mono", monospace; color:var(--rust); letter-spacing:.06em;
+}
+.lede{margin-top:18px; font-size:17px; color:var(--ink-2); max-width:70ch}
+.body-col{max-width:72ch}
+.body-col p + p{margin-top:14px}
+h3{font-size:19px; margin-top:32px; margin-bottom:10px}
+h4{font-size:15px; margin-top:22px; margin-bottom:8px; font-family:"IBM Plex Sans",sans-serif; font-weight:600}
+
+/* ---------- chips ---------- */
+.chip{
+  display:inline-flex; align-items:center; gap:5px; white-space:nowrap;
+  font:500 11px/1 "IBM Plex Mono", monospace; letter-spacing:.05em; text-transform:uppercase;
+  padding:5px 9px; border-radius:100px; border:1px solid;
+}
+.chip.ok{color:var(--ok); background:var(--ok-bg); border-color:var(--ok-line)}
+.chip.bad{color:var(--bad); background:var(--bad-bg); border-color:var(--bad-line)}
+.chip.warn{color:var(--warn); background:var(--warn-bg); border-color:var(--warn-line)}
+.chip.info{color:var(--info); background:var(--info-bg); border-color:var(--info-line)}
+.chip.mute{color:var(--ink-3); background:var(--surface-2); border-color:var(--line)}
+
+/* ---------- callout ---------- */
+.note{
+  border:1px solid var(--line); border-left:3px solid var(--rust);
+  background:var(--surface); border-radius:var(--r);
+  padding:16px 18px; margin:22px 0; font-size:15px; color:var(--ink-2); max-width:72ch;
+}
+.note b, .note strong{color:var(--ink)}
+.note.warn{border-left-color:var(--warn); background:var(--warn-bg); border-color:var(--warn-line); color:var(--ink-2)}
+.note.bad{border-left-color:var(--bad); background:var(--bad-bg); border-color:var(--bad-line)}
+.note.ok{border-left-color:var(--ok); background:var(--ok-bg); border-color:var(--ok-line)}
+.note-h{
+  display:block; font:600 11px/1 "IBM Plex Mono", monospace; letter-spacing:.1em;
+  text-transform:uppercase; margin-bottom:8px; color:var(--ink);
+}
+
+/* ---------- tables ---------- */
+.tw{overflow-x:auto; margin:22px 0; border:1px solid var(--line); border-radius:var(--r); background:var(--surface)}
+table{border-collapse:collapse; width:100%; font-size:14px; min-width:520px}
+th,td{text-align:left; padding:11px 14px; border-bottom:1px solid var(--line); vertical-align:top}
+thead th{
+  font:600 10.5px/1.3 "IBM Plex Mono", monospace; letter-spacing:.09em; text-transform:uppercase;
+  color:var(--ink-3); background:var(--surface-2); white-space:nowrap;
+}
+tbody tr:last-child td{border-bottom:0}
+td.num, th.num{text-align:right; font-family:"IBM Plex Mono", monospace; font-variant-numeric:tabular-nums; white-space:nowrap}
+tr.hl td{background:var(--ok-bg)}
+tr.dim td{color:var(--ink-3)}
+tr.fail td{background:var(--bad-bg)}
+code{
+  font-family:"IBM Plex Mono", monospace; font-size:.9em;
+  background:var(--surface-2); border:1px solid var(--line);
+  padding:1px 5px; border-radius:4px; color:var(--ink);
+}
+pre{
+  margin:18px 0; padding:16px 18px; overflow-x:auto;
+  background:var(--surface-2); border:1px solid var(--line); border-radius:var(--r);
+  font-family:"IBM Plex Mono", monospace; font-size:13px; line-height:1.65; color:var(--ink-2);
+}
+pre b{color:var(--ink); font-weight:600}
+
+/* ---------- decision cards ---------- */
+.decks{display:flex; flex-direction:column; gap:12px; margin-top:24px}
+.deck{
+  border:1px solid var(--line); border-radius:var(--r); background:var(--surface);
+  padding:16px 18px; box-shadow:var(--shadow);
+}
+.deck.super{background:var(--surface-2); border-style:dashed}
+.deck-h{display:flex; flex-wrap:wrap; gap:10px; align-items:baseline; margin-bottom:8px}
+.deck-id{font:600 12px/1 "IBM Plex Mono", monospace; color:var(--rust); letter-spacing:.04em}
+.deck-t{font-family:Spectral,Georgia,serif; font-weight:600; font-size:17.5px; flex:1; min-width:200px}
+.deck.super .deck-t{text-decoration:line-through; text-decoration-thickness:1px; color:var(--ink-3)}
+.deck p{font-size:14.5px; color:var(--ink-2)}
+.deck p + p{margin-top:9px}
+
+/* ---------- key/value strip ---------- */
+.kv{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; margin:24px 0}
+.kv div{background:var(--surface); padding:14px 16px}
+.kv dt{font:600 10px/1 "IBM Plex Mono", monospace; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); margin-bottom:7px}
+.kv dd{margin:0; font-family:"IBM Plex Mono", monospace; font-size:19px; font-weight:500; color:var(--ink); font-variant-numeric:tabular-nums}
+.kv dd small{display:block; font-family:"IBM Plex Sans",sans-serif; font-size:12px; font-weight:400; color:var(--ink-3); margin-top:5px; letter-spacing:0}
+
+/* ---------- architecture diagram ---------- */
+.arch{margin:26px 0; overflow-x:auto}
+.arch-in{display:flex; flex-direction:column; align-items:center; gap:0; min-width:520px}
+.tier{display:flex; gap:18px; justify-content:center; flex-wrap:nowrap}
+.box{
+  border:1px solid var(--line-2); border-radius:var(--r); background:var(--surface);
+  padding:14px 18px; min-width:220px; box-shadow:var(--shadow);
+}
+.box .bt{font:600 13px/1.3 "IBM Plex Sans",sans-serif; color:var(--ink)}
+.box .bd{font:400 12px/1.45 "IBM Plex Mono",monospace; color:var(--ink-3); margin-top:6px}
+.box.host{border-color:var(--info-line); background:var(--info-bg)}
+.box.run{border-color:var(--rust-line); background:var(--rust-soft)}
+.down{width:1px; height:26px; background:var(--line-2); position:relative}
+.down::after{
+  content:""; position:absolute; bottom:0; left:50%; transform:translateX(-50%);
+  border-left:4px solid transparent; border-right:4px solid transparent; border-top:6px solid var(--line-2);
+}
+
+/* ---------- checklist ---------- */
+.check{list-style:none; margin:20px 0 0; padding:0; display:flex; flex-direction:column; gap:2px; max-width:72ch}
+.check li{display:flex; gap:11px; align-items:flex-start; padding:9px 12px; border-radius:6px; font-size:14.5px; color:var(--ink-2)}
+.check li:nth-child(odd){background:var(--surface-2)}
+.check .mk{font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:13px; flex-shrink:0; line-height:1.5}
+.check .mk.y{color:var(--ok)} .check .mk.n{color:var(--ink-3)}
+
+/* ---------- ask block ---------- */
+.ask{
+  border:2px solid var(--rust); border-radius:var(--r); background:var(--rust-soft);
+  padding:22px 24px; margin:26px 0;
+}
+.ask h3{margin-top:0; color:var(--ink)}
+.ask ol{margin:14px 0 0; padding-left:20px; display:flex; flex-direction:column; gap:10px; color:var(--ink-2); font-size:15px}
+.ask ol b{color:var(--ink)}
+
+footer{border-top:1px solid var(--line); padding:26px 0 60px; color:var(--ink-3); font-size:13px}
+
+@media (max-width:900px){
+  .layout{grid-template-columns:1fr; gap:0}
+  .rail{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important; transition:none !important}}
+</style>
+<style>
+/* standalone reset - the artifact host supplied this; a local file must not assume it */
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+img,svg,canvas{max-width:100%;height:auto}
+ul,ol{margin:0}
+table{border-collapse:collapse}
+
+/* print / PDF - for pasting into the thesis appendix */
+@media print{
+  :root{--paper:#fff;--surface:#fff;--surface-2:#f4f4f4;--ink:#000;--ink-2:#222;--ink-3:#555;--line:#bbb}
+  .rail{display:none}
+  .layout{grid-template-columns:1fr}
+  body{font-size:10.5pt}
+  section{break-inside:auto;page-break-inside:auto}
+  section>h2{break-after:avoid;page-break-after:avoid}
+  .deck,.note,.ask,.tw{break-inside:avoid;page-break-inside:avoid}
+  .tw{overflow-x:visible}
+  a{text-decoration:none;color:#000}
+  .mast{border-bottom:2px solid #000}
+}
+</style>
+</head>
+<body>
+<header class="mast">
+  <div class="mast-in">
+    <div class="eyebrow">Design review &middot; awaiting sign-off</div>
+    <h1>Coffee Leaf Disease Detection &mdash; Demo App</h1>
+    <p class="sub">A browser-based demonstration of the thesis <i>Comparative Analysis of YOLOv12 Model for Coffee Leaf Disease Detection (S vs L)</i>. Everything below is decided, measured, or explicitly open. <b>No application code has been written yet.</b></p>
+    <div class="mast-meta">
+      <span><b>Author</b> &nbsp;Niroj Magar &middot; MCA-IV</span>
+      <span><b>Date</b> &nbsp;23 August 2026</span>
+      <span><b>Decisions</b> &nbsp;D-001 &ndash; D-010</span>
+      <span><b>Status</b> &nbsp;Spec v1.0, awaiting your review</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+<div class="layout">
+
+  <nav class="rail" aria-label="Sections">
+    <div class="rail-h">Contents</div>
+    <ol>
+      <li><a href="#summary"><span class="n">1</span> Summary</a></li>
+      <li><a href="#evidence"><span class="n">2</span> Evidence</a></li>
+      <li><a href="#decisions"><span class="n">3</span> Decisions</a></li>
+      <li><a href="#architecture"><span class="n">4</span> Architecture</a></li>
+      <li><a href="#design"><span class="n">5</span> Design</a></li>
+      <li><a href="#timing"><span class="n">6</span> Timing method</a></li>
+      <li><a href="#environment"><span class="n">7</span> Environment</a></li>
+      <li><a href="#testing"><span class="n">8</span> Testing</a></li>
+      <li><a href="#open"><span class="n">9</span> Your input</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+  <!-- 1 ................................................. -->
+  <section id="summary">
+    <h2><span class="num">01</span> Summary</h2>
+    <p class="lede">What the demo is, and the one idea that shapes every decision in it.</p>
+
+    <div class="body-col">
+      <p>Someone opens a URL, uploads a coffee leaf photo, and sees labelled bounding boxes. Both YOLOv12-s and YOLOv12-l run on that same image, side by side, with their timings shown.</p>
+      <p>Inference runs <b>entirely in the viewer&rsquo;s browser</b>. There is no server.</p>
+    </div>
+
+    <div class="note">
+      <span class="note-h">Why that matters more than it sounds</span>
+      Your thesis claims YOLOv12-s is the <b>optimal edge model</b>. If the demo sent images to a GPU in a datacentre, an examiner could fairly ask why model size mattered at all. Running in the browser makes the demo <b>evidence for</b> the claim instead of a quiet contradiction of it. This single consideration drives the platform choice, the runtime, the model format, and the hosting split.
+    </div>
+
+    <div class="kv">
+      <div><dt>Best measured</dt><dd>26.6 <small>FPS in-browser, WebGPU</small></dd></div>
+      <div><dt>Thesis reference</dt><dd>44.4 <small>FPS on an Nvidia T4</small></dd></div>
+      <div><dt>Model shipped</dt><dd>37.3 <small>MB &middot; YOLOv12-s fp32</small></dd></div>
+      <div><dt>Server cost</dt><dd>$0 <small>no backend at all</small></dd></div>
+    </div>
+
+    <h3>What is settled</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Question</th><th>Answer</th><th>Ref</th></tr></thead>
+      <tbody>
+        <tr><td>Web or mobile app?</td><td><b>Web</b> &mdash; not Flutter</td><td class="mono">D-001</td></tr>
+        <tr><td>Where does inference run?</td><td><b>Client-side</b>, in the browser</td><td class="mono">D-003</td></tr>
+        <tr><td>Which runtime?</td><td><b>ONNX Runtime Web</b>, WebGPU with WASM fallback</td><td class="mono">D-004</td></tr>
+        <tr><td>Which precision?</td><td><b>fp32</b> &mdash; int8 rejected</td><td class="mono">D-005</td></tr>
+        <tr><td>Upload or live camera?</td><td><b>Upload only</b></td><td class="mono">D-007</td></tr>
+        <tr><td>Compare s against l?</td><td><b>Yes</b>, side by side</td><td class="mono">D-008</td></tr>
+        <tr><td>Hosting?</td><td><b>GitHub Pages</b> app, <b>Hugging Face</b> models</td><td class="mono">D-009/010</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- 2 ................................................. -->
+  <section id="evidence">
+    <h2><span class="num">02</span> Evidence</h2>
+    <p class="lede">Not estimates. Your actual trained weights, run in a real browser, full pipeline &mdash; letterbox, inference, non-maximum suppression.</p>
+
+    <div class="body-col">
+      <p>The largest risk in this plan was that YOLOv12&rsquo;s attention layers would not survive the browser runtime. They do. All four combinations below loaded and executed correctly.</p>
+    </div>
+
+    <div class="tw"><table>
+      <thead><tr>
+        <th>Backend</th><th>Model</th><th class="num">Inference</th><th class="num">FPS</th><th class="num">Detections</th><th>Correct</th>
+      </tr></thead>
+      <tbody>
+        <tr class="dim"><td>Python CPU <i>(ground truth)</i></td><td>fp32 <span class="mono">.pt</span></td><td class="num">176 ms</td><td class="num">5.7</td><td class="num">21 &times; miner</td><td><span class="chip mute">baseline</span></td></tr>
+        <tr><td>WASM</td><td>fp32 &middot; 36 MB</td><td class="num">599 ms</td><td class="num">1.7</td><td class="num">21 &times; miner</td><td><span class="chip ok">match</span></td></tr>
+        <tr><td>WASM</td><td>int8 &middot; 9.8 MB</td><td class="num">648 ms</td><td class="num">1.5</td><td class="num">20 &times; miner</td><td><span class="chip warn">near</span></td></tr>
+        <tr class="hl"><td><b>WebGPU</b></td><td><b>fp32 &middot; 36 MB</b></td><td class="num"><b>38 ms</b></td><td class="num"><b>26.6</b></td><td class="num">21 &times; miner</td><td><span class="chip ok">match</span></td></tr>
+        <tr class="fail"><td>WebGPU</td><td>int8 &middot; 9.8 MB</td><td class="num">692 ms</td><td class="num">1.4</td><td class="num">79 &times; garbage</td><td><span class="chip bad">broken</span></td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="note ok">
+      <span class="note-h">Numerically faithful</span>
+      Python ground truth returned confidences <span class="mono">[0.63, 0.58, 0.55, 0.52, 0.51]</span>; the browser returned <span class="mono">[0.62, 0.58, 0.55, 0.53, 0.51]</span>. Agreement to within 0.01 &mdash; which also proves the hand-written JavaScript letterboxing and NMS match Ultralytics&rsquo; behaviour.
+    </div>
+
+    <h3>Three things this establishes</h3>
+    <div class="body-col">
+      <p><b>1. The attention-layer risk is closed.</b> YOLOv12&rsquo;s attention operators run correctly under ONNX Runtime Web. This was the one finding that could have forced the whole plan back to the drawing board.</p>
+      <p><b>2. The edge claim can be demonstrated, not argued.</b> 26.6 FPS in a browser against 44.4 FPS on a dedicated T4 is a genuinely strong result on your thesis&rsquo;s own terms.</p>
+      <p><b>3. The WASM fallback is sufficient.</b> 1.7 FPS is too slow for live video, but the real agricultural workflow is snapshot diagnosis &mdash; photograph a leaf, read a result. That works fine.</p>
+    </div>
+
+    <div class="note warn">
+      <span class="note-h">Caveat &mdash; be careful how you word this in the thesis</span>
+      26.6 FPS was measured on an Apple M2 Pro. A mid-range Android phone will be slower, plausibly 5&ndash;15 FPS on WebGPU. That figure is <b>not yet measured</b> and should not be quoted until it is.
+    </div>
+  </section>
+
+  <!-- 3 ................................................. -->
+  <section id="decisions">
+    <h2><span class="num">03</span> Decisions</h2>
+    <p class="lede">Ten decisions, each with its reasoning. Two are reversals &mdash; kept visible rather than tidied away, so you can see how the design moved and why.</p>
+
+    <div class="decks">
+
+      <div class="deck">
+        <div class="deck-h"><span class="deck-id">D-001</span><span class="deck-t">Web app, not Flutter</span><span class="chip ok">active</span></div>
+        <p>Zero install for the viva panel &mdash; they open a URL on their own laptop. An APK sideload during a viva is risk with no upside. Side-by-side model comparison is also far more natural on a wide screen, and that comparison is the thesis contribution.</p>
+        <p><b>Trade-off accepted:</b> no native camera-stream performance. Largely neutralised by the 26.6 FPS WebGPU result.</p>
+      </div>
+
+      <div class="deck">
+        <div class="deck-h"><span class="deck-id">D-002</span><span class="deck-t">TFLite export rejected &mdash; blocked upstream</span><span class="chip bad">rejected</span></div>
+        <p>YOLOv12&rsquo;s attention layers break <span class="mono">onnx2tf</span> conversion. This is a documented, unresolved Ultralytics issue affecting YOLO10, 11 and 12 &mdash; not a misconfiguration on your side.</p>
+        <p><b>Consequence:</b> this closes the official <span class="mono">ultralytics_yolo</span> Flutter plugin, which consumes <span class="mono">.tflite</span> on Android. It is the main technical reason D-001 went the way it did.</p>
+      </div>
+
+      <div class="deck">
+        <div class="deck-h"><span class="deck-id">D-003</span><span class="deck-t">Client-side inference, not a hosted API</span><span class="chip ok">active</span></div>
+        <p>The decision that protects the thesis argument. Also free, no cold start, no per-inference cost, works offline, and no API keys to leak or rotate.</p>
+        <p><b>Rejected alternatives:</b> Hugging Face Spaces (server-side; free tier sleeps after 48 h with a 30&ndash;90 s cold start), Roboflow hosted API (server-side; its docs require the <span class="mono">sunsmarterjie/yolov12</span> fork whereas yours is official Ultralytics 8.4.96; free plan forces a public workspace), Kaggle (not a serving platform at all &mdash; no persistent HTTP endpoint).</p>
+      </div>
+
+      <div class="deck">
+        <div class="deck-h"><span class="deck-id">D-004</span><span class="deck-t">ONNX Runtime Web &mdash; WebGPU primary, WASM fallback</span><span class="chip ok">verified</span></div>
+        <p>Verified end-to-end in a real browser. See <a href="#evidence">Evidence</a> for the measurements.</p>
+      </div>
+
+      <div class="deck">
+        <div class="deck-h"><span class="deck-id">D-005</span><span class="deck-t">fp32 &mdash; int8 quantization rejected</span><span class="chip warn">reversal</span></div>
+        <p>int8 was <b>initially recommended</b> on size grounds: 9.8 MB against 37.3 MB. The browser probe showed that to be wrong, on two counts.</p>
+        <p><b>It breaks WebGPU outright.</b> 79 detections of <span class="mono">cercospora</span> and <span class="mono">rust</span> at confidence exactly <span class="mono">1.00</span>, where the truth is 21 &times; <span class="mono">miner</span>. That is a correctness failure, not graceful degradation.</p>
+        <p><b>And it gains nothing on WASM</b> &mdash; 648 ms against 599 ms, i.e. <i>slower</i> than fp32. Its only benefit was a 26 MB smaller download, paid for with the best backend and with correctness.</p>
+      </div>
+
+      <div class="deck super">
+        <div class="deck-h"><span class="deck-id">D-006</span><span class="deck-t">Cloudflare Pages hosting</span><span class="chip mute">superseded</span></div>
+        <p>Suggested before its per-file limit was checked. Cloudflare Pages caps single assets at <b>25 MiB</b>; the model is 37.3 MB, so it would have needed an R2 bucket regardless. Replaced by D-009 and D-010.</p>
+      </div>
+
+      <div class="deck">
+        <div class="deck-h"><span class="deck-id">D-007</span><span class="deck-t">Image upload only &mdash; no live camera</span><span class="chip ok">active</span></div>
+        <p>Matches the real agricultural workflow, works identically on every device, needs no camera permission, and cannot fail in a viva room. Examiners can also try their own test images.</p>
+        <p><b>Mitigation:</b> since live video no longer showcases the speed result, the interface displays measured per-image inference time instead, so the s-versus-l difference stays visible as a number.</p>
+      </div>
+
+      <div class="deck">
+        <div class="deck-h"><span class="deck-id">D-008</span><span class="deck-t">YOLOv12-s and -l, side by side</span><span class="chip ok">active</span></div>
+        <p>This <i>is</i> the thesis contribution, made tangible &mdash; the examiner watches s win on both speed and accuracy, on an image of their own choosing, rather than reading it in a table.</p>
+        <p><b>Cost:</b> an extra 105.9 MB of download, which is what forces D-010.</p>
+      </div>
+
+      <div class="deck">
+        <div class="deck-h"><span class="deck-id">D-009</span><span class="deck-t">App hosted on GitHub Pages</span><span class="chip ok">active</span></div>
+        <p>Free, account already owned, simplest deployment. It cannot set COOP/COEP headers natively, so multi-threaded WASM needs a service-worker shim &mdash; but that affects only the slow fallback path. <b>WebGPU, the primary path, is unaffected.</b></p>
+      </div>
+
+      <div class="deck">
+        <div class="deck-h"><span class="deck-id">D-010</span><span class="deck-t">Model files on Hugging Face Hub, not in the repo</span><span class="chip ok">verified</span></div>
+        <p><b>The conflict that forced this:</b> D-008 and D-009 are incompatible as stated. YOLOv12-l is <b>105.9 MB</b> and GitHub rejects any file over <b>100 MB</b> &mdash; it cannot even be committed, let alone served.</p>
+        <p><b>Resolution:</b> GitHub Pages carries the app bundle only; both <span class="mono">.onnx</span> files live in a public Hugging Face model repo, fetched cross-origin at runtime. Verified against a real HF file: the redirect echoes the requesting origin, the CDN returns <span class="mono">access-control-allow-origin: *</span>, and range requests return <span class="mono">206</span> &mdash; so download progress can be real rather than a spinner.</p>
+        <p><b>Bonus:</b> the repository stays small, and Hugging Face is a natural, citable home for thesis model artifacts.</p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 4 ................................................. -->
+  <section id="architecture">
+    <h2><span class="num">04</span> Architecture</h2>
+    <p class="lede">Two static hosts and a browser. Nothing runs on a server, and nothing needs to stay running.</p>
+
+    <div class="arch"><div class="arch-in">
+      <div class="tier">
+        <div class="box host"><div class="bt">GitHub Pages</div><div class="bd">nirojmagar.github.io<br>/coffee-leaf-detection<br>app bundle ~200 KB</div></div>
+        <div class="box host"><div class="bt">Hugging Face Hub</div><div class="bd">niroj-ebpearls<br>/coffee-leaf-yolov12<br>37.3 MB + 105.9 MB</div></div>
+      </div>
+      <div class="down"></div>
+      <div class="tier">
+        <div class="box run"><div class="bt">Viewer&rsquo;s browser</div><div class="bd">ONNX Runtime Web 1.27.0<br>WebGPU &rarr; WASM fallback</div></div>
+      </div>
+      <div class="down"></div>
+      <div class="tier">
+        <div class="box"><div class="bt">Detections rendered on canvas</div><div class="bd">boxes &middot; class &middot; confidence &middot; timing</div></div>
+      </div>
+    </div></div>
+
+    <h3>Data flow</h3>
+<pre>file &rarr; ImageBitmap &rarr; letterbox 640&times;640 &rarr; tensor
+                                        |
+                         +--------------+--------------+
+                         v  (sequential, never parallel) v
+                  <b>YOLOv12-s</b> session              <b>YOLOv12-l</b> session
+                         |                              |
+                    decode + NMS                   decode + NMS
+                         |                              |
+                         +--------------+---------------+
+                                        v
+                        two canvases + metrics table</pre>
+
+    <h3>Class order is load-bearing</h3>
+    <div class="note bad">
+      <span class="note-h">The worst bug this project could ship</span>
+      The five classes are fixed by training in <b>this exact order</b>:
+      <span class="mono">0&nbsp;rust &middot; 1&nbsp;miner &middot; 2&nbsp;phoma &middot; 3&nbsp;cercospora &middot; 4&nbsp;healthy</span>.
+      Get it wrong and the app still runs perfectly while mislabelling <b>every</b> disease &mdash; no error, no crash, just confidently wrong answers in front of your examiners. The spec therefore requires asserting this against the ONNX metadata at load time, and failing loudly if it does not match.
+    </div>
+  </section>
+
+  <!-- 5 ................................................. -->
+  <section id="design">
+    <h2><span class="num">05</span> Design</h2>
+    <p class="lede">Six components, each with one purpose and a stated interface, so each can be tested alone.</p>
+
+    <div class="tw"><table>
+      <thead><tr><th>Component</th><th>Responsibility</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">modelLoader</td><td>Fetch from HF Hub with real progress, cache, select execution provider</td></tr>
+        <tr><td class="mono">preprocess</td><td>Letterbox to 640&times;640, normalise, HWC &rarr; CHW tensor</td></tr>
+        <tr><td class="mono">infer</td><td>Wrap <span class="mono">session.run</span>, measure time</td></tr>
+        <tr><td class="mono">postprocess</td><td>Decode <span class="mono">(1,9,8400)</span>, confidence filter, per-class NMS, un-letterbox</td></tr>
+        <tr><td class="mono">renderer</td><td>Draw boxes and labels on canvas</td></tr>
+        <tr><td class="mono">ui</td><td>Upload, results panels, metrics table, backend badge, error states</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>The pipeline you have to hand-write</h3>
+    <div class="body-col"><p>ONNX Runtime returns raw tensors and nothing else. Every step below is written by hand and must match Ultralytics&rsquo; semantics exactly &mdash; all seven were verified correct during the probe.</p></div>
+<pre>1  letterbox to 640&times;640    preserve aspect, pad RGB(114,114,114), centred
+2  normalise                [0,1], HWC &rarr; CHW, Float32Array [1,3,640,640]
+3  inference                one image per call &mdash; batch is <b>static 1</b>
+4  decode (1,9,8400)        rows 0-3 = cx,cy,w,h  &middot;  rows 4-8 = class scores
+5  confidence filter        default 0.25
+6  NMS                      IoU 0.45, <b>per class</b>
+7  un-letterbox             map boxes back to original image coordinates</pre>
+
+    <h3>Load strategy</h3>
+    <div class="body-col">
+      <p>143 MB is a lot to wait for, so the app does not wait for all of it. YOLOv12-s (37.3 MB) loads first and upload is enabled as soon as it is ready &mdash; the user gets a result without waiting for the larger model. YOLOv12-l then loads in the background, and the comparison panel appears when it arrives.</p>
+      <p>Both are cached via the Cache API, and a service worker caches the app shell, so a second visit works <b>fully offline</b>. That is the field-usability claim in practice, not in theory.</p>
+    </div>
+
+    <h3>Error handling</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Condition</th><th>Behaviour</th></tr></thead>
+      <tbody>
+        <tr><td>No WebGPU</td><td>Fall back to WASM; badge explains the slower timings</td></tr>
+        <tr><td>Model fetch fails</td><td>Retry with backoff; explicit message, never a silent hang</td></tr>
+        <tr><td>Cache write fails (quota)</td><td>Proceed uncached; warn that reload will re-download</td></tr>
+        <tr><td>Non-image or corrupt file</td><td>Rejected before inference, with a clear reason</td></tr>
+        <tr><td>Very large photo</td><td>Downscaled before letterboxing</td></tr>
+        <tr><td>Class count &ne; 5 in metadata</td><td><b>Fail loudly at load.</b> Never guess a mapping</td></tr>
+        <tr><td>YOLOv12-l unavailable</td><td>s remains fully usable; comparison panel explains why</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Deliberately excluded</h3>
+    <div class="body-col"><p>Live camera, any server or API, user accounts, storing or uploading images anywhere, a database, in-browser training, mobile app packaging. Each would add scope without strengthening the thesis.</p></div>
+  </section>
+
+  <!-- 6 ................................................. -->
+  <section id="timing">
+    <h2><span class="num">06</span> Timing method</h2>
+    <p class="lede">Read this section closely. It is where the demo either supports your thesis numbers or quietly misrepresents them.</p>
+
+    <div class="body-col"><p>The timing comparison <i>is</i> the contribution, so it is measured deliberately rather than incidentally. Five rules:</p></div>
+
+    <div class="tw"><table>
+      <thead><tr><th>Rule</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td><b>Sequential, never concurrent</b></td><td>Running both models at once makes them contend for the same GPU and distorts both numbers</td></tr>
+        <tr><td><b>Warm up before timing</b></td><td>A cold first run includes shader compilation and allocation</td></tr>
+        <tr><td><b>Median of 5 timed runs</b></td><td>A single sample is noise</td></tr>
+        <tr><td><b>Time inference only</b></td><td>Excludes preprocessing and NMS, matching how the thesis reports FPS</td></tr>
+        <tr><td><b>Display the active backend</b></td><td>A WASM figure and a WebGPU figure are not comparable and must not appear to be</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="note warn">
+      <span class="note-h">The subtle one</span>
+      Skipping the warm-up would make YOLOv12-l look worse than it really is &mdash; which <b>flatters your conclusion</b>. That is precisely why it has to be ruled out explicitly. A result that only holds because of a measurement artefact is the kind of thing an examiner is entitled to probe, and you want to be able to say the warm-up was handled.
+    </div>
+  </section>
+
+  <!-- 7 ................................................. -->
+  <section id="environment">
+    <h2><span class="num">07</span> Environment</h2>
+    <p class="lede">Three environments. Only the first two are needed to develop; the third is deployment.</p>
+
+    <h3>A &middot; Model export &mdash; Python, one-time</h3>
+    <div class="body-col"><p>Converts trained PyTorch weights to ONNX. Discardable once the files exist.</p></div>
+<pre>python3 -m venv export-venv
+./export-venv/bin/pip install ultralytics onnx onnxslim onnxruntime</pre>
+    <div class="tw"><table>
+      <thead><tr><th>Package</th><th>Version</th><th>Note</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">ultralytics</td><td class="mono">8.4.126</td><td>Training used 8.4.96 &mdash; both work</td></tr>
+        <tr><td class="mono">torch</td><td class="mono">2.13.0</td><td>CPU build is sufficient</td></tr>
+        <tr><td class="mono">onnx</td><td class="mono">1.22.0</td><td></td></tr>
+        <tr><td class="mono">onnxslim</td><td class="mono">0.1.96</td><td>Graph simplification</td></tr>
+        <tr><td class="mono">onnxruntime</td><td class="mono">1.29.0</td><td>Verification only</td></tr>
+      </tbody>
+    </table></div>
+
+<pre>from ultralytics import YOLO
+YOLO('yolov12s_best.pt').export(
+    format='onnx', imgsz=640, simplify=True, opset=13
+)
+<b># &rarr; 37.3 MB, output (1, 9, 8400), static batch 1</b></pre>
+
+    <div class="note bad">
+      <span class="note-h">Do not install TensorFlow or onnx2tf</span>
+      TFLite export cannot succeed for YOLOv12 (D-002). It costs roughly 1.5 GB of download on a path that is broken upstream. Equally, <b>do not quantize to int8</b> &mdash; see D-005.
+    </div>
+
+    <h3>B &middot; Web application &mdash; Node</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Requirement</th><th>Version</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Node.js</td><td class="mono">v20.19.4</td><td><span class="chip ok">verified</span></td></tr>
+        <tr><td class="mono">onnxruntime-web</td><td class="mono">1.27.0</td><td><span class="chip ok">verified</span></td></tr>
+        <tr><td>Build tool</td><td>Vite, or plain ES modules</td><td><span class="chip warn">open</span></td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="note">
+      <span class="note-h">Configuration trap &mdash; this one cost a debug cycle</span>
+      <span class="mono">ort.env.wasm.wasmPaths</span> resolves <b>relative to the ORT module</b>, not to your page. A relative path silently doubles the prefix and 404s.
+<pre style="margin:12px 0 0"><b>WRONG</b>  &rarr; /node_modules/.../dist/node_modules/.../dist/
+ort.env.wasm.wasmPaths = './node_modules/onnxruntime-web/dist/';
+
+<b>CORRECT</b>
+ort.env.wasm.wasmPaths = '/node_modules/onnxruntime-web/dist/';</pre>
+    </div>
+
+    <h3>C &middot; Hosting</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Host</th><th>Carries</th><th class="num">File cap</th><th>Custom headers</th></tr></thead>
+      <tbody>
+        <tr><td>GitHub Pages</td><td>App bundle (~200 KB)</td><td class="num">100 MB</td><td>No &mdash; needs service-worker shim</td></tr>
+        <tr><td>Hugging Face Hub</td><td>Both <span class="mono">.onnx</span> models</td><td class="num">&mdash;</td><td>CORS verified, range requests supported</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="note warn">
+      <span class="note-h">Do not commit the model files</span>
+      <span class="mono">yolov12l.onnx</span> is 105.9 MB and GitHub rejects anything over 100 MB. The push will fail outright.
+    </div>
+
+    <h3>Not required</h3>
+    <div class="body-col"><p>Listed to prevent wasted setup: Flutter and Dart (installed at <span class="mono">~/Developer/flutter</span>, 4.3 GB, unused under D-001), Xcode and iOS simulators, TensorFlow, CUDA or GPU torch, a Roboflow account, and any backend server, database, or API key.</p></div>
+  </section>
+
+  <!-- 8 ................................................. -->
+  <section id="testing">
+    <h2><span class="num">08</span> Testing</h2>
+    <p class="lede">One test matters more than all the others.</p>
+
+    <h3>Golden regression case</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Input</th><th>Expected</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">letang_101_jpg.rf.f6651&hellip;jpg</td><td><b>21 detections, all <span class="mono">miner</span></b></td></tr>
+        <tr><td>Top-5 confidences</td><td class="mono">[0.63, 0.58, 0.55, 0.52, 0.51] &plusmn;0.02</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="body-col"><p>Python and the browser agreed to within 0.01 during the probe, so this tolerance is realistic rather than optimistic. <b>If this drifts, preprocessing or NMS is wrong</b> &mdash; it is the single highest-value test in the suite, because it catches silent numerical divergence that no amount of visual inspection would.</p></div>
+
+    <h3>Unit tests</h3>
+    <ul class="check">
+      <li><span class="mk n">&#9633;</span><span><span class="mono">preprocess</span> &mdash; letterbox geometry: aspect preserved, correct padding, centring</span></li>
+      <li><span class="mk n">&#9633;</span><span><span class="mono">postprocess</span> &mdash; decode indices, per-class NMS suppression, coordinate inversion</span></li>
+      <li><span class="mk n">&#9633;</span><span><span class="mono">modelLoader</span> &mdash; backend detection, progress accumulates to 1.0</span></li>
+    </ul>
+
+    <h3>Acceptance criteria</h3>
+    <ul class="check">
+      <li><span class="mk n">&#9633;</span><span>Upload a coffee leaf image and see labelled boxes from YOLOv12-s</span></li>
+      <li><span class="mk n">&#9633;</span><span>YOLOv12-l runs on the same image; both results shown side by side</span></li>
+      <li><span class="mk n">&#9633;</span><span>Golden test passes within tolerance</span></li>
+      <li><span class="mk n">&#9633;</span><span>Metrics table shows time, FPS, detection count, parameters, model size</span></li>
+      <li><span class="mk n">&#9633;</span><span>Active backend visible; WASM fallback works with WebGPU disabled</span></li>
+      <li><span class="mk n">&#9633;</span><span>Second visit works offline</span></li>
+      <li><span class="mk n">&#9633;</span><span>Usable on a phone browser</span></li>
+      <li><span class="mk n">&#9633;</span><span>Deployed and reachable at a public URL</span></li>
+      <li><span class="mk n">&#9633;</span><span>No server, API key, or account needed to view</span></li>
+    </ul>
+  </section>
+
+  <!-- 9 ................................................. -->
+  <section id="open">
+    <h2><span class="num">09</span> Your input</h2>
+    <p class="lede">What is still open, and what I need from you before implementation starts.</p>
+
+    <div class="ask">
+      <h3>Needed to proceed</h3>
+      <ol>
+        <li><s>Your GitHub username</s> &mdash; <b class="mono">nirojmagar</b> <span class="chip ok">verified</span></li>
+        <li><s>Your Hugging Face username</s> &mdash; <b class="mono">niroj-ebpearls</b> <span class="chip ok">verified</span></li>
+        <li><b>Confirmation of this spec</b> &mdash; particularly <a href="#timing">&sect;06 timing method</a> and the <a href="#testing">acceptance criteria</a>, since those are what I would build against. <b>This is the only thing still outstanding.</b></li>
+      </ol>
+    </div>
+
+    <h3>Open, but not blocking</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Item</th><th>When it resolves</th></tr></thead>
+      <tbody>
+        <tr><td>Real FPS on a mid-range Android phone</td><td>Measure once deployed &mdash; needed before quoting a phone figure in the thesis</td></tr>
+        <tr><td>YOLOv12-l in-browser timing</td><td>Measure once running. Expect roughly 3&times; slower than s, by analogy with CPU (99.9 ms vs 340.9 ms)</td></tr>
+        <tr><td>Build tool: Vite or plain ES modules</td><td>Decide at implementation &mdash; the probe worked fine with plain modules</td></tr>
+        <tr><td>Roboflow weight compatibility</td><td>Only if you later want a hosted-API exhibit as a secondary demo</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>What happens next</h3>
+    <div class="body-col">
+      <p>Once you confirm, the next step is an implementation plan &mdash; the ordered task breakdown &mdash; and only then code. Nothing has been built yet, so changing direction now costs nothing but this conversation.</p>
+    </div>
+  </section>
+
+  <footer>
+    Source documents: <span class="mono">Code/demo-app/docs/</span> &mdash; README.md &middot; DECISION_LOG.md &middot; DESIGN_SPEC.md &middot; ENVIRONMENT_SETUP.md<br>
+    Measurements taken 23 August 2026 on Apple M2 Pro, ONNX Runtime Web 1.27.0, using trained weights <span class="mono">yolov12s_best.pt</span> and <span class="mono">yolov12l_best.pt</span>.
+  </footer>
+
+  </main>
+</div>
+</div>
+</body>
+</html>
