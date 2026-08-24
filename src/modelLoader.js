@@ -39,24 +39,45 @@ export async function fetchWithProgress(url, expectedBytes, onProgress) {
   return out.buffer;
 }
 
+// onnxruntime-web's InferenceSession exposes only run/release/inputNames/
+// outputNames/inputMetadata/outputMetadata — there is no `.metadata`.
+// Ultralytics embeds the class-name dict as an ONNX metadata_prop, which
+// ORT does not surface on the session at all, so the only way to read it
+// is from the raw model bytes we already downloaded. The dict is a
+// Python-repr string — bare integer keys, single-quoted values, e.g.
+// `{0: 'rust', 1: 'miner', ...}` — which is NOT valid JSON, and it lives
+// near the end of the file, so only the tail is scanned (never decode a
+// 106 MB file just to read a few dozen bytes of metadata).
+const NAMES_TAIL_BYTES = 262144; // 256 KiB; observed metadata sits in the last ~64 KiB
+const NAMES_DICT_RE = /\{\s*0:\s*'[^']*'(?:\s*,\s*\d+:\s*'[^']*')*\s*\}/;
+const NAMES_PAIR_RE = /(\d+):\s*'([^']*)'/g;
+
 /**
  * Fail loudly if the embedded class order is not what the app assumes.
  * A permuted order produces confidently mislabelled results with no error.
+ * Takes the raw downloaded model bytes (see comment above for why).
  */
-export function assertClassOrder(session) {
-  const rawNames = session?.metadata?.names;
-  if (!rawNames) return;                       // nothing to check against
+export function assertClassOrder(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const start = Math.max(0, bytes.length - NAMES_TAIL_BYTES);
+  const tail = new TextDecoder('latin1').decode(bytes.subarray(start));
 
-  let parsed;
-  try {
-    parsed = typeof rawNames === 'string' ? JSON.parse(rawNames.replace(/'/g, '"')) : rawNames;
-  } catch {
+  const dictMatch = tail.match(NAMES_DICT_RE);
+  if (!dictMatch) {
+    console.warn("Could not verify the model's class order: no names metadata found. Proceeding anyway.");
     return;
   }
 
-  const order = Object.keys(parsed)
-    .sort((a, b) => Number(a) - Number(b))
-    .map((k) => String(parsed[k]).toLowerCase());
+  let order;
+  try {
+    const pairs = [...dictMatch[0].matchAll(NAMES_PAIR_RE)]
+      .map(([, idx, name]) => [Number(idx), name.toLowerCase()]);
+    if (pairs.length === 0) throw new Error('no key/value pairs found');
+    order = pairs.sort((a, b) => a[0] - b[0]).map(([, name]) => name);
+  } catch (err) {
+    console.warn(`Could not parse the model's class-order metadata (${err.message}). Proceeding anyway.`);
+    return;
+  }
 
   if (order.length !== CLASS_NAMES.length) {
     throw new Error(
@@ -78,11 +99,13 @@ export async function loadModel(key, { onProgress = () => {} } = {}) {
   const backend = detectBackend();
   const buffer = await fetchWithProgress(spec.url, spec.bytes, onProgress);
 
+  // Check before spending time building a session on a model we'd reject.
+  assertClassOrder(buffer);
+
   const session = await ort.InferenceSession.create(buffer, {
     executionProviders: [backend],
     graphOptimizationLevel: 'all',
   });
 
-  assertClassOrder(session);
   return { session, backend, key, name: spec.name };
 }

@@ -43,23 +43,34 @@ describe('fetchWithProgress', () => {
 });
 
 describe('assertClassOrder', () => {
-  const good = JSON.stringify({ 0: 'rust', 1: 'miner', 2: 'phoma', 3: 'cercospora', 4: 'healthy' });
+  // Real Ultralytics format: a Python dict repr — bare integer keys,
+  // single-quoted values — embedded in the ONNX file's metadata_props.
+  // This is NOT valid JSON, unlike the old (wrong) test fixtures that used
+  // JSON.stringify and so never exercised the real parsing path.
+  const good = "{0: 'rust', 1: 'miner', 2: 'phoma', 3: 'cercospora', 4: 'healthy'}";
 
-  it('accepts the trained order', () => {
-    expect(() => assertClassOrder({ metadata: { names: good } })).not.toThrow();
+  function namesBuffer(str) {
+    return new TextEncoder().encode(str).buffer;
+  }
+
+  it('accepts the genuine Ultralytics dict format', () => {
+    expect(() => assertClassOrder(namesBuffer(good))).not.toThrow();
   });
 
-  it('throws when the order is permuted', () => {
-    const bad = JSON.stringify({ 0: 'miner', 1: 'rust', 2: 'phoma', 3: 'cercospora', 4: 'healthy' });
-    expect(() => assertClassOrder({ metadata: { names: bad } })).toThrow(/class order/i);
+  it('throws on a permuted genuine-format string', () => {
+    const bad = "{0: 'miner', 1: 'rust', 2: 'phoma', 3: 'cercospora', 4: 'healthy'}";
+    expect(() => assertClassOrder(namesBuffer(bad))).toThrow(/class order/i);
   });
 
-  it('throws when the class count is wrong', () => {
-    const bad = JSON.stringify({ 0: 'rust', 1: 'miner' });
-    expect(() => assertClassOrder({ metadata: { names: bad } })).toThrow(/class/i);
+  it('throws when a genuine-format string has the wrong class count', () => {
+    const bad = "{0: 'rust', 1: 'miner'}";
+    expect(() => assertClassOrder(namesBuffer(bad))).toThrow(/class/i);
   });
 
-  it('does not throw when metadata is absent', () => {
-    expect(() => assertClassOrder({ metadata: {} })).not.toThrow();
+  it('does not throw when the buffer contains no names dict at all', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(() => assertClassOrder(namesBuffer('just some onnx bytes, no metadata here'))).not.toThrow();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
