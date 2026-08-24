@@ -4,6 +4,16 @@ import { decodeOutput } from './decode.js';
 import { runTimed } from './infer.js';
 import { drawDetections } from './renderer.js';
 
+/**
+ * Badge text for the backend the session actually got. WASM and WebGPU numbers
+ * are not comparable and must not appear to be (DESIGN_SPEC §7.5).
+ */
+export function backendLabel(backend) {
+  return backend === 'webgpu'
+    ? 'WebGPU (fast)'
+    : 'WebAssembly (slower — no usable WebGPU device in this browser)';
+}
+
 export function formatMetrics(result) {
   return {
     time: `${result.medianMs.toFixed(1)} ms`,

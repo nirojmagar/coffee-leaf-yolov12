@@ -1,5 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
-import { fetchWithProgress, assertClassOrder } from '../src/modelLoader.js';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+  fetchWithProgress, assertClassOrder, probeBackend, executionProvidersFor,
+} from '../src/modelLoader.js';
 
 function streamingResponse(chunks, totalBytes) {
   return {
@@ -72,5 +74,45 @@ describe('assertClassOrder', () => {
     expect(() => assertClassOrder(namesBuffer('just some onnx bytes, no metadata here'))).not.toThrow();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe('probeBackend', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is wasm when the browser has no WebGPU at all', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(await probeBackend()).toBe('wasm');
+  });
+
+  it('is wasm when navigator.gpu exists but yields NO adapter', async () => {
+    // The case that used to kill the app: Chrome --disable-gpu, VMs, remote
+    // desktop, projector machines. `navigator.gpu` is defined, requestAdapter
+    // resolves null, and a webgpu-only provider list throws "no available
+    // backend found" even though WASM would have run fine.
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => null } });
+    expect(await probeBackend()).toBe('wasm');
+  });
+
+  it('is wasm when requestAdapter rejects', async () => {
+    vi.stubGlobal('navigator', {
+      gpu: { requestAdapter: async () => { throw new Error('gpu process crashed'); } },
+    });
+    expect(await probeBackend()).toBe('wasm');
+  });
+
+  it('is webgpu only when a real adapter comes back', async () => {
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({ name: 'fake' }) } });
+    expect(await probeBackend()).toBe('webgpu');
+  });
+});
+
+describe('executionProvidersFor', () => {
+  it('keeps wasm behind webgpu so ORT can fall back itself', () => {
+    expect(executionProvidersFor('webgpu')).toEqual(['webgpu', 'wasm']);
+  });
+
+  it('asks for wasm alone when webgpu is not usable', () => {
+    expect(executionProvidersFor('wasm')).toEqual(['wasm']);
   });
 });

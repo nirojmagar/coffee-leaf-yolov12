@@ -11,8 +11,35 @@ if (typeof window !== 'undefined') {
   ort.env.wasm.wasmPaths = `${import.meta.env.BASE_URL}ort/`;
 }
 
+/**
+ * Cheap synchronous hint only. `navigator.gpu` existing does NOT mean a GPU
+ * adapter can be obtained — Chrome with --disable-gpu, VMs, remote desktop and
+ * many lab/projector machines expose the object and then hand back no adapter.
+ * Use `probeBackend()` before deciding anything, and report the backend the
+ * session actually got (see `loadModel`).
+ */
 export function detectBackend() {
   return (typeof navigator !== 'undefined' && navigator.gpu) ? 'webgpu' : 'wasm';
+}
+
+/**
+ * Verified backend probe: asks for an actual adapter. Returns 'wasm' whenever
+ * WebGPU cannot really be used, so the WASM path is chosen deliberately rather
+ * than discovered by crashing (DESIGN_SPEC §9, row 1).
+ */
+export async function probeBackend() {
+  if (typeof navigator === 'undefined' || !navigator.gpu) return 'wasm';
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    return adapter ? 'webgpu' : 'wasm';
+  } catch {
+    return 'wasm';                        // requestAdapter can reject outright
+  }
+}
+
+/** Execution-provider list for ORT: always keep 'wasm' as ORT's own fallback. */
+export function executionProvidersFor(backend) {
+  return backend === 'webgpu' ? ['webgpu', 'wasm'] : ['wasm'];
 }
 
 /** Fetch with real byte-level progress (HF serves Content-Length and ranges). */
@@ -98,8 +125,6 @@ export async function loadModel(key, { onProgress = () => {} } = {}) {
   const spec = MODELS[key];
   if (!spec) throw new Error(`Unknown model "${key}".`);
 
-  const backend = detectBackend();
-
   const cacheName = 'coffee-leaf-models-v1';
   let buffer;
   if (typeof caches !== 'undefined') {
@@ -127,10 +152,29 @@ export async function loadModel(key, { onProgress = () => {} } = {}) {
   // bypass the class-order check.
   assertClassOrder(buffer);
 
-  const session = await ort.InferenceSession.create(buffer, {
-    executionProviders: [backend],
-    graphOptimizationLevel: 'all',
-  });
+  // The badge must reflect what the session actually got, not a pre-flight
+  // guess: once fallback works, a guess-sourced badge would misreport a WASM
+  // run as WebGPU and make its timings look comparable when they are not
+  // (DESIGN_SPEC §7.5). ORT exposes no "which execution provider did you pick"
+  // accessor, so the truth is inferred — probe for a real adapter, then record
+  // which creation attempt actually succeeded.
+  const preferred = await probeBackend();
+  let session;
+  let backend = preferred;
+  try {
+    session = await ort.InferenceSession.create(buffer, {
+      executionProviders: executionProvidersFor(preferred),
+      graphOptimizationLevel: 'all',
+    });
+  } catch (err) {
+    if (preferred !== 'webgpu') throw err;
+    console.warn('WebGPU session creation failed; retrying on WebAssembly.', err);
+    session = await ort.InferenceSession.create(buffer, {
+      executionProviders: ['wasm'],
+      graphOptimizationLevel: 'all',
+    });
+    backend = 'wasm';
+  }
 
   return { session, backend, key, name: spec.name };
 }

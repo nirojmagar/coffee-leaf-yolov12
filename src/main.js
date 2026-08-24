@@ -1,15 +1,17 @@
 import { MODELS } from './constants.js';
-import { loadModel, detectBackend } from './modelLoader.js';
-import { buildShell, runComparison, renderResults } from './ui.js';
+import { loadModel } from './modelLoader.js';
+import { buildShell, runComparison, renderResults, backendLabel } from './ui.js';
 
 const { els } = buildShell();
 const handles = {};
 let busy = false;
 let lModelError = null;
 
-els.backend.textContent = detectBackend() === 'webgpu'
-  ? 'WebGPU (fast)'
-  : 'WebAssembly (slower — this browser has no WebGPU)';
+// Deliberately NOT set from a pre-flight guess: the badge sits next to the
+// timings, and a WASM run mislabelled as WebGPU would make two incomparable
+// numbers look comparable. It is filled in from the session that actually got
+// created (DESIGN_SPEC §7.5).
+els.backend.textContent = 'checking…';
 
 function say(msg, isError = false) {
   els.status.textContent = msg;
@@ -42,9 +44,11 @@ async function boot() {
     handles.s = await loadModel('s', {
       onProgress: (f) => say(`Loading YOLOv12-s… ${Math.round(f * 100)}%`),
     });
+    els.backend.textContent = backendLabel(handles.s.backend);
     say('Ready — choose an image.');
     els.pick.disabled = false;
   } catch (err) {
+    els.backend.textContent = 'unavailable';
     say(`Could not load YOLOv12-s: ${friendly(err)}`, true);
     return;
   }

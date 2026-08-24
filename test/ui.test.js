@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatMetrics } from '../src/ui.js';
+import { formatMetrics, backendLabel } from '../src/ui.js';
 
 describe('formatMetrics', () => {
   it('formats a WebGPU result', () => {
@@ -22,5 +22,16 @@ describe('formatMetrics', () => {
     expect(m.time).toBe('340.9 ms');
     expect(m.count).toBe('0');
     expect(m.size).toBe('105.9 MB');
+  });
+});
+
+describe('backendLabel', () => {
+  it('names WebGPU plainly', () => {
+    expect(backendLabel('webgpu')).toBe('WebGPU (fast)');
+  });
+
+  it('says WASM is slower, so the two timings are not read as comparable', () => {
+    expect(backendLabel('wasm')).toMatch(/WebAssembly/);
+    expect(backendLabel('wasm')).toMatch(/slower/);
   });
 });
