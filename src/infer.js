@@ -36,8 +36,9 @@ export async function runTimed(session, tensorData, opts = {}) {
   const samples = [];
   let last = null;
   for (let i = 0; i < runs; i++) {
+    const feeds = makeFeeds();      // fresh tensor per run, deliberately NOT timed
     const t0 = now();
-    last = await session.run(makeFeeds());
+    last = await session.run(feeds);
     samples.push(now() - t0);
   }
 
