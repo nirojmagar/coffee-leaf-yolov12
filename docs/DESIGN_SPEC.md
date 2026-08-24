@@ -76,12 +76,15 @@ the CDN returns `access-control-allow-origin: *`, and range requests return 206
 ```
 demo-app/
 ├── docs/                    # README, DECISION_LOG, ENVIRONMENT_SETUP, this file
+├── index.html               # Vite entry point — at the root, not in public/
 ├── src/
 │   ├── main.js              # entry, wiring
+│   ├── constants.js         # class order, thresholds, model URLs
 │   ├── modelLoader.js
 │   ├── preprocess.js
+│   ├── geometry.js          # letterbox params + inverse map (was postprocess)
 │   ├── infer.js
-│   ├── postprocess.js
+│   ├── decode.js            # tensor decode + per-class NMS (was postprocess)
 │   ├── renderer.js
 │   └── ui.js
 ├── test/
@@ -90,8 +93,9 @@ demo-app/
 │       ├── letang_101.jpg
 │       └── letang_101.expected.json
 ├── public/
-│   ├── index.html
+│   ├── ort/                 # ONNX Runtime .wasm/.mjs, copied at postinstall
 │   └── sw.js                # offline caching
+├── scripts/copy-ort-assets.js
 └── package.json
 ```
 
@@ -129,7 +133,9 @@ run(session, tensor) → Promise<{ output: Tensor, ms: number }>
 - One image per call — the exported graph has **static batch size 1**
 - Timing methodology is specified in §7 and is not optional
 
-### 5.4 `postprocess`
+### 5.4 `decode` (+ `geometry`)
+Split in two at implementation: `geometry.js` holds the letterbox parameters
+and their inverse, `decode.js` the tensor decode and NMS.
 ```
 decode(output, meta, conf=0.25, iou=0.45) → Detection[]
 ```
@@ -147,6 +153,11 @@ Output tensor is `(1, 9, 8400)`:
 
 Steps: per-anchor argmax → confidence filter → **per-class** NMS at IoU 0.45 →
 invert letterbox back to original image coordinates.
+
+> NMS runs in 640-space, **before** the inverse map, as Ultralytics does. The
+> uniform scale preserves IoU; the clamp at the end does not, so clamping first
+> inflates the IoU of boxes at the frame edge and suppresses detections the
+> Python reference keeps.
 
 ### 5.5 `renderer`
 ```
