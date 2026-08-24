@@ -7,6 +7,11 @@ const handles = {};
 let busy = false;
 let lModelError = null;
 
+// Settles (never rejects) when the YOLOv12-l load has finished, successfully
+// or not. Detection waits on it — see handleFile.
+let lLoadSettled = null;
+let lLoadDone = false;
+
 // Deliberately NOT set from a pre-flight guess: the badge sits next to the
 // timings, and a WASM run mislabelled as WebGPU would make two incomparable
 // numbers look comparable. It is filled in from the session that actually got
@@ -52,17 +57,27 @@ async function boot() {
     say(`Could not load YOLOv12-s: ${friendly(err)}`, true);
     return;
   }
-  try {
-    handles.l = await loadModel('l', {
-      onProgress: (f) => {
-        if (!busy) say(`Ready — choose an image. (Loading YOLOv12-l for comparison… ${Math.round(f * 100)}%)`);
-      },
-    });
-    if (!busy) say('Ready — both models loaded.');
-  } catch (err) {
-    lModelError = friendly(err);
-    if (!busy) say(`Ready — YOLOv12-s only. Comparison model unavailable: ${lModelError}`);
-  }
+  lLoadSettled = loadModel('l', { onProgress: (f) => say(lProgressMessage(f)) })
+    .then((handle) => {
+      handles.l = handle;
+      if (!busy) say('Ready — both models loaded.');
+    })
+    .catch((err) => {
+      // YOLOv12-s alone is still a usable demo (DESIGN_SPEC §9, last row), so
+      // this never rejects — it records the reason and lets detection proceed.
+      lModelError = friendly(err);
+      if (!busy) say(`Ready — YOLOv12-s only. Comparison model unavailable: ${lModelError}`);
+    })
+    .finally(() => { lLoadDone = true; });
+  await lLoadSettled;
+}
+
+function lProgressMessage(fraction) {
+  const pct = Math.round(fraction * 100);
+  if (!busy) return `Ready — choose an image. (Loading YOLOv12-l for comparison… ${pct}%)`;
+  return pct >= 100
+    ? 'Finishing model download… preparing YOLOv12-l'
+    : `Finishing model download… ${pct}%`;
 }
 
 async function handleFile(file) {
@@ -76,6 +91,16 @@ async function handleFile(file) {
   }
   busy = true;
   try {
+    // DESIGN_SPEC §8 deliberately opens uploads as soon as YOLOv12-s is ready,
+    // so a keen user can upload while YOLOv12-l is still arriving. Timing a run
+    // against that — a 106 MB download plus a 26 M-parameter session build on
+    // the same thread and GPU — inflates the YOLOv12-s median, which is the one
+    // number the whole comparison rests on. So wait for loading to go quiet
+    // first; the upload is accepted either way, the result just arrives after.
+    if (lLoadSettled && !lLoadDone) {
+      say('Finishing model download…');
+      await lLoadSettled;
+    }
     say('Decoding image…');
     const bitmap = await createImageBitmap(file);
     const results = await runComparison(bitmap, handles, { onStage: say });
