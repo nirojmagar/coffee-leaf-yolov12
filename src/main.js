@@ -5,6 +5,7 @@ import { buildShell, runComparison, renderResults } from './ui.js';
 const { els } = buildShell();
 const handles = {};
 let busy = false;
+let lModelError = null;
 
 els.backend.textContent = detectBackend() === 'webgpu'
   ? 'WebGPU (fast)'
@@ -13,6 +14,26 @@ els.backend.textContent = detectBackend() === 'webgpu'
 function say(msg, isError = false) {
   els.status.textContent = msg;
   els.status.classList.toggle('error', isError);
+}
+
+/**
+ * Translate a thrown Error into user-facing text. Raw exception detail
+ * (stack traces, backend/module internals) is not actionable for a user —
+ * but it must not be lost, so it always goes to the console first.
+ */
+function friendly(err) {
+  const raw = String(err?.message ?? err);
+  console.error(err);                       // full detail stays in the console
+  if (/backend|webgpu|wasm|dynamically imported/i.test(raw)) {
+    return 'Your browser could not start the detection engine. Try the latest Chrome, Edge, or Safari.';
+  }
+  if (/fetch|network|Failed to load|HTTP/i.test(raw)) {
+    return 'Could not download the model. Check your connection and reload.';
+  }
+  if (/class order|classes/i.test(raw)) {
+    return 'The model file does not match what this app expects, so results would be unreliable.';
+  }
+  return raw;                               // already-friendly messages pass through
 }
 
 async function boot() {
@@ -24,7 +45,7 @@ async function boot() {
     say('Ready — choose an image.');
     els.pick.disabled = false;
   } catch (err) {
-    say(`Could not load YOLOv12-s: ${err.message}`, true);
+    say(`Could not load YOLOv12-s: ${friendly(err)}`, true);
     return;
   }
   try {
@@ -35,11 +56,16 @@ async function boot() {
     });
     if (!busy) say('Ready — both models loaded.');
   } catch (err) {
-    if (!busy) say(`Ready — YOLOv12-s only. Comparison model unavailable: ${err.message}`);
+    lModelError = friendly(err);
+    if (!busy) say(`Ready — YOLOv12-s only. Comparison model unavailable: ${lModelError}`);
   }
 }
 
 async function handleFile(file) {
+  if (!handles.s) {
+    say('Still loading the model — try again in a moment.');
+    return;
+  }
   if (!file || !file.type.startsWith('image/')) {
     say('That file is not an image. Please choose a JPG or PNG.', true);
     return;
@@ -49,10 +75,10 @@ async function handleFile(file) {
     say('Decoding image…');
     const bitmap = await createImageBitmap(file);
     const results = await runComparison(bitmap, handles, { onStage: say });
-    renderResults(els, bitmap, results);
+    renderResults(els, bitmap, results, lModelError);
     say('Done.');
   } catch (err) {
-    say(`Something went wrong: ${err.message}`, true);
+    say(`Something went wrong: ${friendly(err)}`, true);
   } finally {
     busy = false;
   }

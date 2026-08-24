@@ -76,12 +76,14 @@ export async function runComparison(bitmap, handles, { onStage = () => {} } = {}
   return results;
 }
 
-export function renderResults(els, bitmap, results) {
+export function renderResults(els, bitmap, results, comparisonNote = null) {
+  const keys = ['s', 'l'].filter((k) => results[k]);
+  if (keys.length === 0) return;          // nothing ran; leave the panels hidden
+
   const tbody = els.metrics.querySelector('tbody');
   tbody.innerHTML = '';
-  for (const key of ['s', 'l']) {
+  for (const key of keys) {
     const r = results[key];
-    if (!r) continue;
     drawDetections(els.canvas[key], bitmap, r.detections);
     els.list[key].innerHTML = r.detections.length
       ? r.detections.map(d => `<li>${d.className} — ${Math.round(d.score * 100)}%</li>`).join('')
@@ -90,6 +92,9 @@ export function renderResults(els, bitmap, results) {
     tbody.insertAdjacentHTML('beforeend',
       `<tr><td>${r.spec.name}</td><td>${m.time}</td><td>${m.fps}</td>
        <td>${m.count}</td><td>${m.params}</td><td>${m.size}</td></tr>`);
+  }
+  if (!results.l && comparisonNote) {
+    els.list.l.innerHTML = `<li class="none">Comparison unavailable — ${comparisonNote}</li>`;
   }
   els.results.hidden = false;
   els.metrics.hidden = false;
