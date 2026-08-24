@@ -81,6 +81,13 @@ function lProgressMessage(fraction) {
 }
 
 async function handleFile(file) {
+  // busy was set but never tested: a second pick or drop during l's timed runs
+  // started a concurrent runComparison over the same sessions, corrupting both
+  // sets of timings. Say so rather than swallowing the click.
+  if (busy) {
+    say('Already running a detection — one moment.');
+    return;
+  }
   if (!handles.s) {
     say('Still loading the model — try again in a moment.');
     return;
