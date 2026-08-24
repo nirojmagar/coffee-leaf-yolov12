@@ -1,11 +1,21 @@
 {
   "image": "letang_101.jpg",
+  "bytes": 20019,
   "width": 512,
   "height": 512,
   "source": "Ultralytics YOLO predict, conf=0.25 iou=0.45, yolov12s_best.pt",
   "measured": "2026-08-23, ONNX and PyTorch agreed to within 0.01",
   "expectedCount": 21,
-  "expectedClasses": ["miner"],
-  "topConfidences": [0.63, 0.58, 0.55, 0.52, 0.51],
-  "tolerance": 0.03
+  "expectedClasses": [
+    "miner"
+  ],
+  "topConfidences": [
+    0.63,
+    0.58,
+    0.55,
+    0.52,
+    0.51
+  ],
+  "tolerance": 0.03,
+  "toleranceRationale": "PyTorch<->ONNX parity measured at 0.01 and browser<->Python at 0.01 during the 2026-08-23 probe; 0.03 is the margin over both. DESIGN_SPEC §11 quotes the same number."
 }

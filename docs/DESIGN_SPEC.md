@@ -249,25 +249,54 @@ Stacks vertically on narrow screens.
 
 ## 11. Testing
 
-### Golden regression test (primary)
-The case verified during the probe:
+### The golden case
+Verified during the probe, and the reference this app is held to:
 
 | Input | Expected |
 |---|---|
-| `letang_101_jpg.rf.f6651...jpg` | **21 detections, all `miner`** |
-| Top-5 confidences | `[0.63, 0.58, 0.55, 0.52, 0.51]` ±0.02 |
+| `test/fixtures/letang_101.jpg` (512x512, 20 019 bytes) | **21 detections, all `miner`** |
+| Top-5 confidences | `[0.63, 0.58, 0.55, 0.52, 0.51]` ±0.03 |
 
-Python ground truth and the browser agreed to within 0.01 during the probe, so
-this tolerance is realistic. **If this drifts, preprocessing or NMS is wrong** —
-it is the single highest-value test in the suite.
+**Tolerance is ±0.03, in both the spec and `letang_101.expected.json`.**
+PyTorch↔ONNX parity measured 0.01 and browser↔Python measured 0.01 during the
+probe; 0.03 is the margin over both. The two used to disagree — ±0.02 here,
+0.03 in the fixture — which made "within tolerance" mean different things
+depending on which one you read.
+
+#### The real end-to-end gate is manual
+ONNX Runtime Web targets browsers and cannot run in the Node test suite, and a
+headless-browser runner is out of scope. So the check that actually verifies
+preprocessing end to end is performed by hand:
+
+> `npm run dev:preview`, upload `test/fixtures/letang_101.jpg`, confirm
+> YOLOv12-s reports **21 detections, all `miner`, top confidence ≈0.62**.
+
+**If that drifts, preprocessing or NMS is wrong.** Run it before every release.
+
+#### What `test/golden.test.js` does and does not cover
+It covers: the fixture is the image the ground truth came from (byte size,
+JPEG magic, and the dimensions in the file's own SOF header); the letterbox
+geometry that follows from it (512→640 is scale 1.25, zero padding); and that
+`decode` + per-class NMS reproduce the *shape* of the ground truth — 21
+detections, all `miner`, top-5 within tolerance — from a **synthesised**
+tensor.
+
+It does **not** run a model, decode the fixture's pixels, or call
+`imageDataToTensor`. A channel swap in `imageDataToTensor` or a sign error in
+`padX` would leave it green. It is a decode/NMS regression test with a
+verified fixture, not an end-to-end one — the manual check above is that.
 
 ### Unit tests
-- `preprocess` — letterbox geometry: aspect preserved, correct padding, centring
-- `postprocess` — decode indices, per-class NMS suppression, coordinate inversion
-- `modelLoader` — backend detection, progress accumulates to 1.0
+- `geometry` — letterbox geometry: aspect preserved, correct padding, centring
+- `preprocess` — CHW channel layout, [0,1] normalisation, absurd-dimension guard
+- `decode` — decode indices, per-class NMS suppression, NMS-before-clamp
+  ordering, coordinate inversion
+- `modelLoader` — adapter-verified backend probe, execution-provider list,
+  progress accumulates to 1.0, class-order assertion and its fail-open flag
 
 ### Manual checks
-WebGPU path · WASM path (WebGPU disabled) · offline reload · narrow viewport.
+WebGPU path · WASM path (WebGPU disabled) · offline reload · narrow viewport ·
+the golden case above · upload during model load · re-picking the same file.
 
 ---
 
