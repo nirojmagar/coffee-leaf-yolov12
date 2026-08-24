@@ -48,24 +48,44 @@ export async function fetchWithProgress(url, expectedBytes, onProgress) {
   if (!res.ok) {
     throw new Error(`Could not download the model (HTTP ${res.status} ${res.statusText || ''}).`.trim());
   }
-  const total = Number(res.headers.get('content-length')) || expectedBytes || 0;
+  const declared = Number(res.headers.get('content-length'));
+  const total = Number.isFinite(declared) && declared > 0 ? declared : (expectedBytes || 0);
   const reader = res.body.getReader();
+
+  // Pre-allocate from content-length and write chunks straight in. Collecting
+  // chunks and concatenating at the end holds the whole model twice at peak
+  // (~212 MB for YOLOv12-l), which is close to mobile Safari's per-tab ceiling.
+  // Falls back to accumulation when no length is declared — or when the
+  // declared one turns out to be wrong.
+  let out = declared > 0 ? new Uint8Array(declared) : null;
   const chunks = [];
   let received = 0;
 
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value);
+    if (out && received + value.length <= out.length) {
+      out.set(value, received);
+    } else {
+      if (out) {                                    // declared length was short
+        chunks.push(out.subarray(0, received));
+        out = null;
+      }
+      chunks.push(value);
+    }
     received += value.length;
     if (total) onProgress(Math.min(received / total, 1));
   }
   onProgress(1);
 
-  const out = new Uint8Array(received);
+  if (out) {
+    // Exact fit is the normal case, and costs no extra copy at all.
+    return received === out.length ? out.buffer : out.buffer.slice(0, received);
+  }
+  const joined = new Uint8Array(received);
   let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.length; }
-  return out.buffer;
+  for (const c of chunks) { joined.set(c, off); off += c.length; }
+  return joined.buffer;
 }
 
 // onnxruntime-web's InferenceSession exposes only run/release/inputNames/
@@ -148,7 +168,10 @@ export async function loadModel(key, { onProgress = () => {} } = {}) {
     if (typeof caches !== 'undefined') {
       try {
         const cache = await caches.open(cacheName);
-        await cache.put(spec.url, new Response(buffer.slice(0)));
+        // No defensive copy: `new Response(buffer)` snapshots the bytes itself
+        // and does not detach the ArrayBuffer, so buffer.slice(0) here was a
+        // third 106 MB copy of YOLOv12-l for nothing.
+        await cache.put(spec.url, new Response(buffer));
       } catch {
         // Quota exceeded — proceed uncached; reload will re-download.
       }

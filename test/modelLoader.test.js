@@ -7,7 +7,11 @@ function streamingResponse(chunks, totalBytes) {
   return {
     ok: true,
     status: 200,
-    headers: { get: (k) => (k.toLowerCase() === 'content-length' ? String(totalBytes) : null) },
+    headers: {
+      get: (k) => (k.toLowerCase() === 'content-length' && totalBytes != null
+        ? String(totalBytes)
+        : null),
+    },
     body: {
       getReader() {
         let i = 0;
@@ -35,6 +39,29 @@ describe('fetchWithProgress', () => {
     await fetchWithProgress('http://x/m.onnx', 100, (f) => seen.push(f));
     expect(seen[seen.length - 1]).toBeCloseTo(1, 5);
     for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
+  });
+
+  it('assembles correctly with NO content-length (accumulation fallback)', async () => {
+    const chunks = [new Uint8Array([9, 8]), new Uint8Array([7]), new Uint8Array([6, 5, 4])];
+    global.fetch = vi.fn().mockResolvedValue(streamingResponse(chunks, null));
+    const buf = await fetchWithProgress('http://x/m.onnx', 6, () => {});
+    expect(new Uint8Array(buf)).toEqual(new Uint8Array([9, 8, 7, 6, 5, 4]));
+  });
+
+  it('still assembles correctly when content-length UNDER-states the body', async () => {
+    // The pre-allocated buffer would overflow; the reader must spill into the
+    // accumulation path rather than silently truncating the model.
+    const chunks = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5, 6])];
+    global.fetch = vi.fn().mockResolvedValue(streamingResponse(chunks, 4));
+    const buf = await fetchWithProgress('http://x/m.onnx', 4, () => {});
+    expect(new Uint8Array(buf)).toEqual(new Uint8Array([1, 2, 3, 4, 5, 6]));
+  });
+
+  it('trims the buffer when content-length OVER-states the body', async () => {
+    const chunks = [new Uint8Array([1, 2, 3])];
+    global.fetch = vi.fn().mockResolvedValue(streamingResponse(chunks, 10));
+    const buf = await fetchWithProgress('http://x/m.onnx', 10, () => {});
+    expect(new Uint8Array(buf)).toEqual(new Uint8Array([1, 2, 3]));
   });
 
   it('throws a readable error on HTTP failure', async () => {
