@@ -4,6 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Coffee Leaf Disease Detection</title>
+  <style>
+    :root { --ink:#101A13; --paper:#F6F8F4; --line:#DDE5D9; --rust:#A84A18; --surface:#fff; }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink:#E9F1EA; --paper:#0C120E; --line:#26332B; --rust:#E58B52; --surface:#141C17; }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink);
+           font:16px/1.6 system-ui,-apple-system,sans-serif; }
+    #app { max-width:1100px; margin:0 auto; padding:24px; }
+    .head h1 { margin:0 0 6px; font-size:28px; }
+    .sub { margin:0; color:var(--ink); opacity:.75; }
+    .backend { font-size:13px; opacity:.7; }
+    .drop { border:2px dashed var(--line); border-radius:10px; padding:32px;
+            text-align:center; margin:20px 0; background:var(--surface); }
+    .drop.over { border-color:var(--rust); }
+    .drop button { font:inherit; padding:10px 18px; border-radius:8px; cursor:pointer;
+                   border:1px solid var(--rust); background:var(--rust); color:#fff; }
+    .drop button:disabled { opacity:.5; cursor:progress; }
+    .hint { font-size:13px; opacity:.6; margin:10px 0 0; }
+    .status { min-height:1.6em; font-size:14px; }
+    .status.error { color:#9C2C21; font-weight:600; }
+    .results { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:20px; }
+    .panel { border:1px solid var(--line); border-radius:10px; padding:14px; background:var(--surface); }
+    .panel h2 { margin:0 0 10px; font-size:18px; }
+    .panel canvas { width:100%; height:auto; border-radius:6px; display:block; }
+    .panel ul { margin:10px 0 0; padding-left:18px; font-size:14px; max-height:160px; overflow:auto; }
+    .panel .none { list-style:none; margin-left:-18px; opacity:.6; }
+    .metrics { width:100%; border-collapse:collapse; margin-top:24px; font-size:14px; }
+    .metrics th, .metrics td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); }
+    .metrics thead th { font-size:12px; text-transform:uppercase; letter-spacing:.06em; opacity:.7; }
+  </style>
 </head>
 <body>
   <div id="app"></div>

@@ -1,0 +1,96 @@
+import { MODELS } from './constants.js';
+import { preprocessImage } from './preprocess.js';
+import { decodeOutput } from './decode.js';
+import { runTimed } from './infer.js';
+import { drawDetections } from './renderer.js';
+
+export function formatMetrics(result) {
+  return {
+    time: `${result.medianMs.toFixed(1)} ms`,
+    fps: result.fps.toFixed(1),
+    count: String(result.detections.length),
+    params: result.spec.params,
+    size: `${(result.spec.bytes / 1e6).toFixed(1)} MB`,
+  };
+}
+
+export function buildShell() {
+  const root = document.getElementById('app');
+  root.innerHTML = `
+    <header class="head">
+      <h1>Coffee Leaf Disease Detection</h1>
+      <p class="sub">YOLOv12-s vs YOLOv12-l, running entirely in your browser.
+         No image leaves your device.</p>
+      <p class="backend">Backend: <span id="backend">detecting…</span></p>
+    </header>
+    <section class="drop" id="drop">
+      <input type="file" id="file" accept="image/*" hidden>
+      <button id="pick" type="button">Choose an image</button>
+      <p class="hint">or drag a photo here</p>
+    </section>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <section class="results" id="results" hidden>
+      <div class="panel"><h2 id="t-s">YOLOv12-s</h2><canvas id="cv-s"></canvas><ul id="d-s"></ul></div>
+      <div class="panel"><h2 id="t-l">YOLOv12-l</h2><canvas id="cv-l"></canvas><ul id="d-l"></ul></div>
+    </section>
+    <table class="metrics" id="metrics" hidden>
+      <thead><tr><th>Model</th><th>Time</th><th>FPS</th><th>Detections</th><th>Params</th><th>Size</th></tr></thead>
+      <tbody></tbody>
+    </table>`;
+  return {
+    root,
+    els: {
+      backend: root.querySelector('#backend'),
+      file: root.querySelector('#file'),
+      pick: root.querySelector('#pick'),
+      drop: root.querySelector('#drop'),
+      status: root.querySelector('#status'),
+      results: root.querySelector('#results'),
+      metrics: root.querySelector('#metrics'),
+      canvas: { s: root.querySelector('#cv-s'), l: root.querySelector('#cv-l') },
+      list: { s: root.querySelector('#d-s'), l: root.querySelector('#d-l') },
+    },
+  };
+}
+
+/**
+ * Run both models on one image, SEQUENTIALLY.
+ * Concurrency would make them contend for the GPU and distort both timings.
+ */
+export async function runComparison(bitmap, handles, { onStage = () => {} } = {}) {
+  const { data, params } = preprocessImage(bitmap);
+  const results = {};
+
+  for (const key of Object.keys(handles)) {
+    const handle = handles[key];
+    if (!handle) continue;
+    onStage(`Running ${MODELS[key].name}…`);
+    const timed = await runTimed(handle.session, data);
+    results[key] = {
+      ...timed,
+      detections: decodeOutput(timed.output, timed.dims, params),
+      spec: MODELS[key],
+      backend: handle.backend,
+    };
+  }
+  return results;
+}
+
+export function renderResults(els, bitmap, results) {
+  const tbody = els.metrics.querySelector('tbody');
+  tbody.innerHTML = '';
+  for (const key of ['s', 'l']) {
+    const r = results[key];
+    if (!r) continue;
+    drawDetections(els.canvas[key], bitmap, r.detections);
+    els.list[key].innerHTML = r.detections.length
+      ? r.detections.map(d => `<li>${d.className} — ${Math.round(d.score * 100)}%</li>`).join('')
+      : '<li class="none">No disease detected</li>';
+    const m = formatMetrics(r);
+    tbody.insertAdjacentHTML('beforeend',
+      `<tr><td>${r.spec.name}</td><td>${m.time}</td><td>${m.fps}</td>
+       <td>${m.count}</td><td>${m.params}</td><td>${m.size}</td></tr>`);
+  }
+  els.results.hidden = false;
+  els.metrics.hidden = false;
+}
