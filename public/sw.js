@@ -1,6 +1,7 @@
 // App-shell cache. Model files are cached separately by the Cache API in
 // modelLoader, because they are large and versioned independently.
-const CACHE = 'coffee-leaf-shell-v1';
+const SHELL_PREFIX = 'coffee-leaf-shell-';
+const CACHE = `${SHELL_PREFIX}v1`;
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html'])));
@@ -9,8 +10,16 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
+    // Only clean up OLD VERSIONS OF THIS SHELL CACHE. modelLoader keeps its
+    // own differently-named cache ('coffee-leaf-models-v1') in the same
+    // Cache Storage namespace; a blanket "delete anything that isn't my
+    // current cache name" here would silently evict already-downloaded
+    // models on every SW update, forcing a multi-hundred-MB re-download and
+    // defeating offline use — so the filter is scoped to this prefix only.
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(
+        keys.filter((k) => k.startsWith(SHELL_PREFIX) && k !== CACHE).map((k) => caches.delete(k))
+      )
     )
   );
   self.clients.claim();
