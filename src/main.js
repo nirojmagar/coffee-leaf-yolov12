@@ -1,4 +1,3 @@
-import { MODELS } from './constants.js';
 import { loadModel } from './modelLoader.js';
 import {
   buildShell, runComparison, renderResults, backendLabel, classOrderNotice,
@@ -138,7 +137,14 @@ async function handleFile(file) {
 
 els.pick.disabled = true;
 els.pick.addEventListener('click', () => els.file.click());
-els.file.addEventListener('change', (e) => handleFile(e.target.files[0]));
+els.file.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  // Reset the input BEFORE handling: without this, picking the same file again
+  // fires no change event and the button looks broken — and re-running one
+  // image to show the timings are stable is a natural thing to do in a demo.
+  e.target.value = '';
+  handleFile(file);
+});
 els.drop.addEventListener('dragover', (e) => { e.preventDefault(); els.drop.classList.add('over'); });
 els.drop.addEventListener('dragleave', () => els.drop.classList.remove('over'));
 els.drop.addEventListener('drop', (e) => {
