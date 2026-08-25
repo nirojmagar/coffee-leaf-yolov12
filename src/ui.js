@@ -61,10 +61,12 @@ export function buildShell() {
       <div class="panel"><h2 id="t-s">YOLOv12-s</h2><canvas id="cv-s"></canvas><ul id="d-s"></ul></div>
       <div class="panel"><h2 id="t-l">YOLOv12-l</h2><canvas id="cv-l"></canvas><ul id="d-l"></ul></div>
     </section>
-    <table class="metrics" id="metrics" hidden>
-      <thead><tr><th>Model</th><th>Time</th><th>FPS</th><th>Detections</th><th>Params</th><th>Size</th></tr></thead>
-      <tbody></tbody>
-    </table>`;
+    <div class="table-wrap">
+      <table class="metrics" id="metrics" hidden>
+        <thead><tr><th>Model</th><th>Time</th><th>FPS</th><th>Detections</th><th>Params</th><th>Size</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>`;
   return {
     root,
     els: {
