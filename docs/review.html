@@ -491,7 +491,7 @@ table{border-collapse:collapse}
         <tr><td class="mono">modelLoader</td><td>Fetch from HF Hub with real progress, cache, select execution provider</td></tr>
         <tr><td class="mono">preprocess</td><td>Letterbox to 640&times;640, normalise, HWC &rarr; CHW tensor</td></tr>
         <tr><td class="mono">infer</td><td>Wrap <span class="mono">session.run</span>, measure time</td></tr>
-        <tr><td class="mono">postprocess</td><td>Decode <span class="mono">(1,9,8400)</span>, confidence filter, per-class NMS, un-letterbox</td></tr>
+        <tr><td class="mono">decode + geometry</td><td>Decode <span class="mono">(1,9,8400)</span>, confidence filter, per-class NMS, un-letterbox</td></tr>
         <tr><td class="mono">renderer</td><td>Draw boxes and labels on canvas</td></tr>
         <tr><td class="mono">ui</td><td>Upload, results panels, metrics table, backend badge, error states</td></tr>
       </tbody>
@@ -627,23 +627,23 @@ ort.env.wasm.wasmPaths = '/node_modules/onnxruntime-web/dist/';</pre>
   <!-- 8 ................................................. -->
   <section id="testing">
     <h2><span class="num">08</span> Testing</h2>
-    <p class="lede">One test matters more than all the others.</p>
+    <p class="lede">The golden case guards decode and NMS, not the whole pipeline &mdash; the real end-to-end check is manual.</p>
 
     <h3>Golden regression case</h3>
     <div class="tw"><table>
       <thead><tr><th>Input</th><th>Expected</th></tr></thead>
       <tbody>
         <tr><td class="mono">letang_101_jpg.rf.f6651&hellip;jpg</td><td><b>21 detections, all <span class="mono">miner</span></b></td></tr>
-        <tr><td>Top-5 confidences</td><td class="mono">[0.63, 0.58, 0.55, 0.52, 0.51] &plusmn;0.02</td></tr>
+        <tr><td>Top-5 confidences</td><td class="mono">[0.63, 0.58, 0.55, 0.52, 0.51] &plusmn;0.03</td></tr>
       </tbody>
     </table></div>
 
-    <div class="body-col"><p>Python and the browser agreed to within 0.01 during the probe, so this tolerance is realistic rather than optimistic. <b>If this drifts, preprocessing or NMS is wrong</b> &mdash; it is the single highest-value test in the suite, because it catches silent numerical divergence that no amount of visual inspection would.</p></div>
+    <div class="body-col"><p>It covers <span class="mono">decode</span> and per-class NMS against a synthesised tensor, plus the fixture's identity and letterbox parameters &mdash; not a live model run or <span class="mono">imageDataToTensor</span>. PyTorch/ONNX parity measured 0.01 and browser/Python parity measured 0.01 during the probe, so &plusmn;0.03 is a real margin, not an optimistic guess. <b>The real end-to-end gate is manual:</b> <span class="mono">npm run dev:preview</span>, upload the fixture, confirm YOLOv12-s reports 21 detections, all <span class="mono">miner</span>, top confidence &asymp;0.62. <b>If that drifts, preprocessing or NMS is wrong.</b></p></div>
 
     <h3>Unit tests</h3>
     <ul class="check">
       <li><span class="mk n">&#9633;</span><span><span class="mono">preprocess</span> &mdash; letterbox geometry: aspect preserved, correct padding, centring</span></li>
-      <li><span class="mk n">&#9633;</span><span><span class="mono">postprocess</span> &mdash; decode indices, per-class NMS suppression, coordinate inversion</span></li>
+      <li><span class="mk n">&#9633;</span><span><span class="mono">decode</span> &mdash; decode indices, per-class NMS suppression, coordinate inversion</span></li>
       <li><span class="mk n">&#9633;</span><span><span class="mono">modelLoader</span> &mdash; backend detection, progress accumulates to 1.0</span></li>
     </ul>
 
