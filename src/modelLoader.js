@@ -37,9 +37,23 @@ export async function probeBackend() {
   }
 }
 
-/** Execution-provider list for ORT: always keep 'wasm' as ORT's own fallback. */
+/**
+ * Execution-provider list for ORT. Deliberately single-provider, even on the
+ * WebGPU-preferred path: passing ['webgpu', 'wasm'] lets ORT silently retry
+ * on WASM *inside* `InferenceSession.create` when the WebGPU provider fails
+ * during its own initialisation (the adapter lost after our probe above
+ * already succeeded, `requestDevice()` failing, etc.) — the call still
+ * resolves, so the `catch` in `loadModel` never runs and the returned handle
+ * keeps `backend: 'webgpu'` while the session actually runs on WASM. That is
+ * exactly the misleading badge the fallback logic exists to prevent
+ * (DESIGN_SPEC §7.5): an examiner comparing timings needs to trust that the
+ * displayed backend is the one that ran. Passing ['webgpu'] alone makes a
+ * WebGPU failure throw for real, so `loadModel`'s own catch/retry performs
+ * the fallback and records `backend = 'wasm'` truthfully. Do not re-add
+ * 'wasm' to this list — that would silently reintroduce the lying badge.
+ */
 export function executionProvidersFor(backend) {
-  return backend === 'webgpu' ? ['webgpu', 'wasm'] : ['wasm'];
+  return backend === 'webgpu' ? ['webgpu'] : ['wasm'];
 }
 
 /** Fetch with real byte-level progress (HF serves Content-Length and ranges). */

@@ -148,8 +148,13 @@ describe('probeBackend', () => {
 });
 
 describe('executionProvidersFor', () => {
-  it('keeps wasm behind webgpu so ORT can fall back itself', () => {
-    expect(executionProvidersFor('webgpu')).toEqual(['webgpu', 'wasm']);
+  it('asks for webgpu alone so a failure inside ORT throws instead of silently becoming wasm', () => {
+    // NOT ['webgpu', 'wasm']: with 'wasm' in the list, ORT can swap providers
+    // internally when webgpu fails during InferenceSession.create, the call
+    // still resolves, and loadModel's own catch/backend correction never
+    // runs — the badge would then report 'webgpu' for a session that is
+    // actually running on wasm. Keep this single-provider.
+    expect(executionProvidersFor('webgpu')).toEqual(['webgpu']);
   });
 
   it('asks for wasm alone when webgpu is not usable', () => {
