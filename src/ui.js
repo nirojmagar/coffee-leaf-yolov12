@@ -1,8 +1,9 @@
-import { MODELS } from './constants.js';
+import { MODELS, CLASS_COLORS } from './constants.js';
 import { preprocessImage } from './preprocess.js';
 import { decodeOutput } from './decode.js';
 import { runTimed } from './infer.js';
 import { drawDetections } from './renderer.js';
+import { majorityVerdict, verdictLabel } from './verdict.js';
 
 /**
  * Persistent notice text when a loaded model's class order could not be
@@ -58,9 +59,13 @@ export function buildShell() {
     </section>
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <section class="results" id="results" hidden>
-      <div class="panel"><h2 id="t-s">YOLOv12-s</h2><canvas id="cv-s"></canvas><ul id="d-s"></ul></div>
-      <div class="panel"><h2 id="t-l">YOLOv12-l</h2><canvas id="cv-l"></canvas><ul id="d-l"></ul></div>
+      <div class="panel"><h2 id="t-s">YOLOv12-s</h2><p class="verdict" id="v-s" hidden></p><canvas id="cv-s"></canvas><ul id="d-s"></ul></div>
+      <div class="panel"><h2 id="t-l">YOLOv12-l</h2><p class="verdict" id="v-l" hidden></p><canvas id="cv-l"></canvas><ul id="d-l"></ul></div>
     </section>
+    <p class="verdict-note" id="verdict-note" hidden>"Overall" is a
+      confidence-weighted majority vote across the boxes each model detected:
+      the winning class's share of total detection confidence. It is a vote
+      share, not a calibrated probability of disease.</p>
     <div class="table-wrap">
       <table class="metrics" id="metrics" hidden>
         <thead><tr><th>Model</th><th>Time</th><th>FPS</th><th>Detections</th><th>Params</th><th>Size</th></tr></thead>
@@ -80,6 +85,8 @@ export function buildShell() {
       metrics: root.querySelector('#metrics'),
       canvas: { s: root.querySelector('#cv-s'), l: root.querySelector('#cv-l') },
       list: { s: root.querySelector('#d-s'), l: root.querySelector('#d-l') },
+      verdict: { s: root.querySelector('#v-s'), l: root.querySelector('#v-l') },
+      verdictNote: root.querySelector('#verdict-note'),
     },
   };
 }
@@ -125,9 +132,16 @@ export function renderResults(els, bitmap, results, comparisonNote = null) {
 
   const tbody = els.metrics.querySelector('tbody');
   tbody.innerHTML = '';
+  let anyVerdict = false;
   for (const key of keys) {
     const r = results[key];
     drawDetections(els.canvas[key], bitmap, r.detections);
+    const verdict = majorityVerdict(r.detections);
+    els.verdict[key].textContent = verdict ? `Overall: ${verdictLabel(verdict)}` : '';
+    els.verdict[key].style.borderLeftColor = verdict
+      ? (CLASS_COLORS[verdict.className] ?? '') : '';
+    els.verdict[key].hidden = !verdict;
+    anyVerdict = anyVerdict || Boolean(verdict);
     els.list[key].innerHTML = r.detections.length
       ? r.detections.map(d => `<li>${d.className} — ${Math.round(d.score * 100)}%</li>`).join('')
       : '<li class="none">No disease detected</li>';
@@ -140,6 +154,7 @@ export function renderResults(els, bitmap, results, comparisonNote = null) {
   if (placeholder) {
     els.list.l.innerHTML = `<li class="none">${placeholder}</li>`;
   }
+  els.verdictNote.hidden = !anyVerdict;
   els.results.hidden = false;
   els.metrics.hidden = false;
 }
